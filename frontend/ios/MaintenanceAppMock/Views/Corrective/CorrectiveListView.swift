@@ -81,6 +81,11 @@ struct DatabaseCorrectiveListView: View {
         .background(MaintenanceScreenBackground())
         .navigationTitle("Correctivos")
         .toolbar {
+            NavigationLink {
+                CorrectiveSolutionsView()
+            } label: {
+                Label("Consulta de soluciones", systemImage: "doc.text.magnifyingglass")
+            }
             Button {
                 isSelectingOfflineWork.toggle()
                 if !isSelectingOfflineWork { selectedOfflineIDs = [] }
@@ -90,7 +95,7 @@ struct DatabaseCorrectiveListView: View {
                     systemImage: isSelectingOfflineWork ? "xmark.circle" : "arrow.down.circle"
                 )
             }
-            if session.currentUser?.role.canEditMaintenance == true {
+            if session.canEdit(.corrective) {
                 Button {
                     isCreatingEvent = true
                 } label: {

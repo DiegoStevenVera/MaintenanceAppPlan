@@ -7,28 +7,34 @@ struct MainTabView: View {
 
     var body: some View {
         TabView {
-            NavigationStack {
-                HomeView()
-            }
-            .tabItem {
-                Label("Inicio", systemImage: "house.fill")
-            }
-
-            NavigationStack {
-                PreventiveListView()
-            }
-            .tabItem {
-                Label("Preventivos", systemImage: "checklist")
+            if session.canView(.home) {
+                NavigationStack {
+                    HomeView()
+                }
+                .tabItem {
+                    Label("Inicio", systemImage: "house.fill")
+                }
             }
 
-            NavigationStack {
-                DatabaseCorrectiveListView()
-            }
-            .tabItem {
-                Label("Correctivos", systemImage: "wrench.and.screwdriver")
+            if session.canView(.preventive) {
+                NavigationStack {
+                    PreventiveListView()
+                }
+                .tabItem {
+                    Label("Preventivos", systemImage: "checklist")
+                }
             }
 
-            if session.currentUser?.role == .administrator {
+            if session.canView(.corrective) {
+                NavigationStack {
+                    DatabaseCorrectiveListView()
+                }
+                .tabItem {
+                    Label("Correctivos", systemImage: "wrench.and.screwdriver")
+                }
+            }
+
+            if session.canView(.pcon) {
                 NavigationStack {
                     PCONPlanningView()
                 }
@@ -37,13 +43,33 @@ struct MainTabView: View {
                 }
             }
 
-            NavigationStack {
-                AssetSearchView()
-            }
-            .tabItem {
-                Label("Equipos", systemImage: "square.stack.3d.up")
+            if session.canView(.atsLine) {
+                NavigationStack {
+                    ATSLineView()
+                }
+                .tabItem {
+                    Label("Línea", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
+                }
             }
 
+            if session.canView(.equipment) {
+                NavigationStack {
+                    AssetSearchView()
+                }
+                .tabItem {
+                    Label("Equipos", systemImage: "square.stack.3d.up")
+                }
+            }
+/**
+            if session.canView(.schedule) {
+                NavigationStack {
+                    TeamScheduleView()
+                }
+                .tabItem {
+                    Label("Horario", systemImage: "calendar.day.timeline.leading")
+                }
+            }
+ */
             if session.currentUser?.role == .administrator {
                 NavigationStack {
                     StockListView()
@@ -51,6 +77,8 @@ struct MainTabView: View {
                 .tabItem {
                     Label("Stock", systemImage: "shippingbox.fill")
                 }
+            }
+            if session.canView(.tools) {
                 NavigationStack {
                     ToolAdministrationView()
                 }
@@ -58,12 +86,22 @@ struct MainTabView: View {
                     Label("Herramientas", systemImage: "wrench.and.screwdriver.fill")
                 }
             }
-
-            NavigationStack {
-                ProfileView()
+            if session.currentUser?.role == .administrator {
+                NavigationStack {
+                    AdministrationView()
+                }
+                .tabItem {
+                    Label("Administracion", systemImage: "person.2.badge.gearshape.fill")
+                }
             }
-            .tabItem {
-                Label("Perfil", systemImage: "person.crop.circle")
+
+            if session.canView(.profile) {
+                NavigationStack {
+                    ProfileView()
+                }
+                .tabItem {
+                    Label("Perfil", systemImage: "person.crop.circle")
+                }
             }
         }
         // Keep the connectivity notice away from iPadOS's adaptive tab bar.

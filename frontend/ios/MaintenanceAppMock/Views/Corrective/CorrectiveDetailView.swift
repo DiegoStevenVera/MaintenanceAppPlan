@@ -200,6 +200,12 @@ struct CorrectiveDetailView: View {
 
     private func detailActions(_ detail: APIActivityDetail) -> some View {
         HStack(spacing: AppSpacing.sm) {
+            NavigationLink {
+                CorrectiveSolutionsView(referenceID: eventID, subsystem: detail.subsystem,
+                    assetID: detail.assets.first?.id ?? "", initialQuery: detail.correctiveReport?.symptom ?? "")
+            } label: {
+                Label("Ver casos similares", systemImage: "doc.text.magnifyingglass")
+            }.buttonStyle(.bordered)
             reportActions(detail, isCompact: true)
             lifecycleActions(detail, presentation: .compact)
         }
@@ -370,7 +376,7 @@ struct CorrectiveDetailView: View {
     ) -> some View {
         let latestReport = detail.reports.first
 
-        if detail.status == "IN_PROGRESS", session.currentUser?.role != .boss {
+        if detail.status == "IN_PROGRESS", session.canEdit(.corrective) {
             if isCompact {
                 compactReportActions(detail, latestReport: latestReport)
             } else {
@@ -516,7 +522,8 @@ struct CorrectiveDetailView: View {
         _ detail: APIActivityDetail,
         presentation: MaintenanceLifecycleActionPanel.Presentation = .panel
     ) -> some View {
-        if let role = session.currentUser?.role,
+        if session.canEdit(.corrective),
+           let role = session.currentUser?.role,
            MaintenanceLifecycleActionPanel.hasActions(
                status: detail.status,
                role: role

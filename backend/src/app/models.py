@@ -1,4 +1,5 @@
 # Import all SQLAlchemy models so Base.metadata knows the complete schema.
+from modules.maintenance_execution.infrastructure.postgres import solution_models as _solution_models  # noqa: F401
 from modules.maintenance_execution.infrastructure.postgres import tool_inventory_models as _tool_inventory_models  # noqa: F401
 from modules.maintenance_execution.infrastructure.postgres import tool_inventory_item_models as _tool_inventory_item_models  # noqa: F401
 from modules.app_state.infrastructure.postgres import import_models as _import_models  # noqa: F401
@@ -21,7 +22,11 @@ from modules.asset_management.infrastructure.postgres.models import (
     AssetHistoryRecord,
     AssetRecord,
 )
-from modules.identity_access.infrastructure.postgres.models import RefreshSessionRecord, UserRecord
+from modules.identity_access.infrastructure.postgres.models import (
+    RefreshSessionRecord,
+    RoleModulePermissionRecord,
+    UserRecord,
+)
 from modules.maintenance_execution.infrastructure.postgres import (
     report_models as _report_models,  # noqa: F401
 )
@@ -52,6 +57,7 @@ from modules.organizational_context.infrastructure.postgres.models import (
     SystemRecord,
     WorkAreaRecord,
 )
+from modules.workforce_scheduling.infrastructure.postgres import models as _schedule_models  # noqa: F401
 
 __all__ = [
     "AppStateSnapshotRecord",
@@ -70,6 +76,7 @@ __all__ = [
     "PreventiveScheduleRecord",
     "ProjectRecord",
     "RefreshSessionRecord",
+    "RoleModulePermissionRecord",
     "SiteRecord",
     "SlotTypeRecord",
     "StageRecord",

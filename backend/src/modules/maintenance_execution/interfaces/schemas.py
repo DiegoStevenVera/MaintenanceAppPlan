@@ -464,6 +464,19 @@ class GeneratedReportDTO(BaseModel):
     download_path: str
 
 
+class ReportDocumentPackageItemDTO(BaseModel):
+    version_id: str
+    report_kind: str
+    display_name: str
+    document_status: str
+    generated_report: GeneratedReportDTO | None = None
+
+
+class ReportDocumentPackageDTO(BaseModel):
+    activity_id: str
+    documents: list[ReportDocumentPackageItemDTO] = Field(default_factory=list)
+
+
 class ChecklistSelectedToolDTO(BaseModel):
     id: str
     name: str
@@ -569,6 +582,12 @@ class ReportEditorToolDTO(BaseModel):
     is_selectable: bool = False
 
 
+class ReportEditorConclusionDTO(BaseModel):
+    id: str
+    summary: str
+    description: str
+
+
 class ManualChecklistItemDTO(BaseModel):
     id: str
     name: str
@@ -660,6 +679,7 @@ class ReportEditorDTO(BaseModel):
     sap_order: str | None = None
     sap_order_editable: bool = False
     available_tools: list[ReportEditorToolDTO] = Field(default_factory=list)
+    conclusion_options: list[ReportEditorConclusionDTO] = Field(default_factory=list)
     required_tool_names: list[str] = Field(default_factory=list)
     manual_checklist: list[ManualChecklistItemDTO] = Field(default_factory=list)
     operational_checklist: list[OperationalChecklistItemDTO] = Field(

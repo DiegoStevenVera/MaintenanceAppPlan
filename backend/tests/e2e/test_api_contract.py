@@ -30,9 +30,35 @@ def test_healthcheck() -> None:
     assert response.json()["status"] == "ok"
 
 
+def test_corrective_solution_read_contract() -> None:
+    assert client.get("/api/v1/corrective-solutions/search").status_code == 401
+    response = client.get("/api/v1/corrective-solutions/search", headers=authorization_headers())
+    assert response.status_code == 200
+    assert response.json()["engine"] == "textual_contextual"
+    assert response.json()["items"] == []
+    assert client.get("/api/v1/corrective-solutions/bundle", headers=authorization_headers()).status_code == 422
+
+
 def test_pcon_requires_authentication() -> None:
     response = client.get("/api/v1/pcon/plan", params={"year": 2026, "month": 7})
     assert response.status_code == 401
+
+
+def test_administration_is_restricted_to_administrators() -> None:
+    unauthorized = client.get("/api/v1/administration/bootstrap")
+    assert unauthorized.status_code == 401
+
+    engineer = client.get(
+        "/api/v1/administration/bootstrap",
+        headers=authorization_headers(),
+    )
+    assert engineer.status_code == 403
+
+    administrator = client.get(
+        "/api/v1/administration/bootstrap",
+        headers=authorization_headers(email="admin@maintenance.local"),
+    )
+    assert administrator.status_code == 503
 
 
 def test_pcon_seed_backend_reports_that_postgres_is_required() -> None:
@@ -221,6 +247,33 @@ def test_stock_contract_requires_authentication() -> None:
     }
 
 
+def test_stock_administration_routes_require_an_administrator() -> None:
+    engineer = client.get(
+        "/api/v1/assets/stock/administration/catalog",
+        headers=authorization_headers(),
+    )
+    assert engineer.status_code == 403
+
+    administrator = client.get(
+        "/api/v1/assets/stock/administration/catalog",
+        headers=authorization_headers(email="admin@maintenance.local"),
+    )
+    assert administrator.status_code == 501
+
+    detail = client.get(
+        "/api/v1/assets/stock/example-id",
+        headers=authorization_headers(),
+    )
+    assert detail.status_code == 403
+
+    create = client.post(
+        "/api/v1/assets/stock",
+        headers=authorization_headers(),
+        json={},
+    )
+    assert create.status_code == 403
+
+
 def test_asset_tree_returns_components_without_physical_locations() -> None:
     response = client.get(
         "/api/v1/assets/asset-frontam-colectora/tree",
@@ -242,6 +295,20 @@ def test_asset_history_is_specific_to_equipment() -> None:
     history = response.json()
     assert len(history) == 1
     assert history[0]["title"] == "Inspeccion de CRK 1"
+
+
+def test_component_endpoints_exclude_equipment_and_require_admin_for_edits() -> None:
+    headers = authorization_headers()
+    components = client.get("/api/v1/assets", params={"business_anchor": False}, headers=headers)
+    assert components.status_code == 200
+    assert all(not item["is_business_anchor"] for item in components.json()["items"])
+    for path in ("component-detail", "movements"):
+        assert client.get(f"/api/v1/assets/asset-crk-1/{path}", headers=headers).status_code == 404
+    assert client.put(
+        "/api/v1/assets/asset-crk-1/component-detail",
+        json={"name": "Cambio"},
+        headers=headers,
+    ).status_code == 403
 
 
 def test_normalized_maintenance_read_contract_requires_authentication() -> None:
