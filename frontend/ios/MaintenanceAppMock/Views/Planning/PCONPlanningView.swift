@@ -13,8 +13,7 @@ private enum PCONPlanningError: LocalizedError {
 
 private enum PCONSection: String, CaseIterable, Identifiable {
     case annual = "Plan anual"
-    case monthly = "Calendario mensual"
-    case weekly = "Programación semanal"
+    case monthly = "Calendario"
 
     var id: String { rawValue }
 }
@@ -732,6 +731,7 @@ struct PCONPlanningView: View {
     @EnvironmentObject private var session: SessionStore
 
     @State private var section = PCONSection.annual
+    @State private var showsWeek = false
     @State private var selectedYear: Int
     @State private var selectedMonth: Int
     @State private var selectedCalendarDay: Date
@@ -741,14 +741,12 @@ struct PCONPlanningView: View {
     @State private var selectedCategory = "Todas"
     @State private var selectedLocation = "Todas"
     @State private var selectedEquipment = "Todos"
-    @State private var weeklyQuery = ""
     @State private var weeklySelectedSubsystem = "Todos"
     @State private var weeklySelectedCategory = "Todas"
     @State private var weeklySelectedLocation = "Todas"
     @State private var annualPlan: PCONAnnualPlan?
     @State private var monthlyItems: [PCONPlanItem] = []
     @State private var weeklyItems: [PCONPlanItem] = []
-    @State private var weekDetail: PCONWeekDetail?
     @State private var history: [PCONHistoryItem] = []
     @State private var planChanges: [PCONPlanChange] = []
     @State private var catalog: PCONCatalog?
@@ -762,19 +760,18 @@ struct PCONPlanningView: View {
     @State private var showsHistory = false
     @State private var showsAddMaintenance = false
     @State private var isConfirmingCopy = false
-    @State private var isConfirmingWeek = false
     @State private var isLoading = false
     @State private var errorMessage: String?
-    @State private var weeklyPendingPage = 0
+    @State private var calendarLoadID: UUID?
 
-    private let calendar = Calendar(identifier: .iso8601)
+    private let calendar = PCONCalendarSupport.calendar
     private let descriptorWidth: CGFloat = 390
     private let monthWidth: CGFloat = 62
     private let totalWidth: CGFloat = 76
 
     init() {
         let now = Date()
-        let calendar = Calendar(identifier: .iso8601)
+        let calendar = PCONCalendarSupport.calendar
         _selectedYear = State(initialValue: calendar.component(.year, from: now))
         _selectedMonth = State(initialValue: calendar.component(.month, from: now))
         _selectedCalendarDay = State(initialValue: now)
@@ -816,8 +813,6 @@ struct PCONPlanningView: View {
                     annualContent
                 case .monthly:
                     monthlyContent
-                case .weekly:
-                    weeklyContent
                 }
             }
         }
@@ -840,6 +835,12 @@ struct PCONPlanningView: View {
         .onChange(of: section) {
             query = ""
             Task { await loadCurrentSection() }
+        }
+        .onChange(of: showsWeek) {
+            weekStart = Self.startOfWeek(selectedCalendarDay)
+            selectedYear = calendar.component(.year, from: selectedCalendarDay)
+            selectedMonth = calendar.component(.month, from: selectedCalendarDay)
+            Task { await loadMonthly() }
         }
         .task {
             await loadCurrentSection()
@@ -921,14 +922,6 @@ struct PCONPlanningView: View {
                 "Se copiarán las cantidades de \(selectedYear - 1) a \(selectedYear), "
                     + "sin fechas semanales. Las celdas que ya tengan datos se conservarán."
             )
-        }
-        .alert("Confirmar toda la semana", isPresented: $isConfirmingWeek) {
-            Button("Confirmar \(weeklyDraftProposalCount) propuestas") {
-                Task { await confirmWeek() }
-            }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Las fechas se publicarán juntas. Si una no es válida, no se aplicará ninguna.")
         }
         .alert(
             "No se pudo completar la operación",
@@ -1319,20 +1312,20 @@ struct PCONPlanningView: View {
                 VStack(spacing: AppSpacing.md) {
                     monthlyToolbar
                     planningLegend
-                    if isLoading && monthlyItems.isEmpty {
-                        ProgressView("Cargando calendario mensual...")
+                    if isLoading {
+                        ProgressView("Cargando calendario...")
                             .padding(.top, 80)
                     } else {
                         if isWide {
                             HStack(alignment: .top, spacing: AppSpacing.md) {
-                                monthlyCalendar
+                                calendarBoard(height: proxy.size.height)
                                     .frame(maxWidth: .infinity)
                                 monthlyDayPanel
                                     .frame(width: 390)
                             }
                         } else {
                             VStack(spacing: AppSpacing.md) {
-                                monthlyCalendar
+                                calendarBoard(height: proxy.size.height)
                                 monthlyDayPanel
                             }
                         }
@@ -1347,11 +1340,13 @@ struct PCONPlanningView: View {
 
     private var monthlyToolbar: some View {
         GlassPanel {
+            VStack(spacing: AppSpacing.sm) {
+                calendarFilterBar
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AppSpacing.md) {
                     monthNavigation
                     Spacer()
-                    monthlyMetric("Planificados", value: monthlyItems.count, color: Color.blue)
+                    monthlyMetric("Planificados", value: calendarMetricItems.count, color: Color.blue)
                     monthlyMetric("Con fecha", value: monthlyDatedItems.count, color: BrandColor.green)
                     monthlyMetric("Pendientes", value: monthlyPendingItems.count, color: BrandColor.amber)
                     todayButton
@@ -1359,11 +1354,12 @@ struct PCONPlanningView: View {
                 VStack(spacing: AppSpacing.md) {
                     HStack { monthNavigation; Spacer(); todayButton }
                     HStack(spacing: AppSpacing.md) {
-                        monthlyMetric("Planificados", value: monthlyItems.count, color: Color.blue)
+                        monthlyMetric("Planificados", value: calendarMetricItems.count, color: Color.blue)
                         monthlyMetric("Con fecha", value: monthlyDatedItems.count, color: BrandColor.green)
                         monthlyMetric("Pendientes", value: monthlyPendingItems.count, color: BrandColor.amber)
                     }
                 }
+            }
             }
         }
     }
@@ -1371,17 +1367,17 @@ struct PCONPlanningView: View {
     private var monthNavigation: some View {
         HStack(spacing: AppSpacing.sm) {
             Button {
-                moveSelectedMonth(by: -1)
+                moveCalendar(by: -1)
             } label: {
                 Image(systemName: "chevron.left")
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.glass)
-            Text("\(Self.monthName(selectedMonth)) \(selectedYear)")
+            Text(showsWeek ? Self.weekRangeLabel(start: weekStart) : "\(Self.monthName(selectedMonth)) \(selectedYear.formatted(.number.grouping(.never)))")
                 .font(.headline)
                 .frame(minWidth: 170)
             Button {
-                moveSelectedMonth(by: 1)
+                moveCalendar(by: 1)
             } label: {
                 Image(systemName: "chevron.right")
                     .frame(width: 36, height: 36)
@@ -1396,6 +1392,7 @@ struct PCONPlanningView: View {
             selectedYear = calendar.component(.year, from: now)
             selectedMonth = calendar.component(.month, from: now)
             selectedCalendarDay = now
+            weekStart = Self.startOfWeek(now)
             Task { await loadMonthly() }
         }
         .buttonStyle(.glass)
@@ -1438,7 +1435,7 @@ struct PCONPlanningView: View {
         let isSelected = slot.date.map { calendar.isDate($0, inSameDayAs: selectedCalendarDay) } ?? false
         let isToday = slot.date.map(calendar.isDateInToday) ?? false
         return Button {
-            if let date = slot.date { selectedCalendarDay = date }
+            if let date = slot.date { selectCalendarDay(date) }
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -1600,111 +1597,61 @@ struct PCONPlanningView: View {
         }
     }
 
-    private var weeklyContent: some View {
-        GeometryReader { proxy in
-            VStack(spacing: AppSpacing.md) {
-                weeklyControlBar
-                planningLegend
+    private var calendarSourceItems: [PCONPlanItem] {
+        showsWeek ? weeklyItems : monthlyItems
+    }
 
-                if isLoading && weeklyItems.isEmpty && weekDetail == nil {
-                    Spacer()
-                    ProgressView("Cargando programación semanal...")
-                    Spacer()
-                } else if proxy.size.width >= 1_000 {
-                    GeometryReader { workspace in
-                        HStack(alignment: .top, spacing: AppSpacing.md) {
-                            weeklyScheduleBoard
-                                .frame(
-                                    width: max(workspace.size.width - 356, 520),
-                                    height: workspace.size.height
-                                )
-                            weeklyPendingPanel
-                                .frame(width: 340, height: workspace.size.height)
-                        }
-                    }
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: AppSpacing.md) {
-                            weeklyScheduleBoard
-                            weeklyPendingPanel
-                        }
-                    }
-                    .refreshable { await loadWeekly() }
-                }
+    private func matchesCalendarFilters(_ item: PCONPlanItem) -> Bool {
+        (weeklySelectedSubsystem == "Todos" || item.subsystemCode == weeklySelectedSubsystem)
+            && (weeklySelectedCategory == "Todas" || item.equipmentCategory == weeklySelectedCategory)
+            && (weeklySelectedLocation == "Todas"
+                || item.locationName.activityLocationSummary == weeklySelectedLocation)
+    }
+
+    private var filteredCalendarItems: [PCONPlanItem] {
+        calendarSourceItems.filter(matchesCalendarFilters)
+    }
+
+    private var calendarMetricItems: [PCONPlanItem] {
+        guard showsWeek else { return filteredCalendarItems }
+        let end = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
+        return filteredCalendarItems.filter {
+            if let date = $0.proposedStartAt ?? $0.scheduledStartAt {
+                return date >= weekStart && date < end
             }
-            .padding(.horizontal, AppSpacing.lg)
-            .padding(.bottom, AppSpacing.md)
-        }
-        .onChange(of: weeklyFilterSignature) {
-            weeklyPendingPage = 0
+            return $0.year == selectedYear && $0.month == selectedMonth
         }
     }
 
-    private var weeklyControlBar: some View {
-        GlassPanel {
-            VStack(alignment: .leading, spacing: AppSpacing.sm) {
-                weeklyFilterBar
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: AppSpacing.md) {
-                        weeklyMetrics
-                        Spacer(minLength: AppSpacing.sm)
-                        confirmWeekButton
-                        weeklyOptionsMenu
-                    }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: AppSpacing.sm) {
-                            weeklyMetrics
-                            confirmWeekButton
-                            weeklyOptionsMenu
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var weeklyFilterBar: some View {
+    private var calendarFilterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: AppSpacing.sm) {
-                compactWeekNavigation
-
-                Divider()
-                    .frame(height: 36)
-
-                HStack(spacing: AppSpacing.sm) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Buscar mantenimiento o equipo", text: $weeklyQuery)
-                        .textInputAutocapitalization(.never)
+                Picker("Vista del calendario", selection: $showsWeek) {
+                    Label("Mes", systemImage: "calendar").tag(false)
+                    Label("Semana", systemImage: "calendar.day.timeline.left").tag(true)
                 }
-                .padding(.horizontal, AppSpacing.sm)
-                .frame(width: 220, height: 42)
-                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
-
-                compactWeeklyFilter("Subsistema", selection: $weeklySelectedSubsystem, values: weeklySubsystems)
-                compactWeeklyFilter("Categoría", selection: $weeklySelectedCategory, values: weeklyCategories)
-                compactWeeklyFilter("Ubicación", selection: $weeklySelectedLocation, values: weeklyLocations)
-
+                .pickerStyle(.segmented)
+                .frame(width: 240)
+                compactWeeklyFilter("Subsistema", selection: $weeklySelectedSubsystem,
+                    values: ["Todos"] + Array(Set(calendarSourceItems.map(\.subsystemCode) + (weeklySelectedSubsystem == "Todos" ? [] : [weeklySelectedSubsystem]))).sorted())
+                compactWeeklyFilter("Categoría", selection: $weeklySelectedCategory,
+                    values: ["Todas"] + Array(Set(calendarSourceItems.map(\.equipmentCategory) + (weeklySelectedCategory == "Todas" ? [] : [weeklySelectedCategory]))).sorted())
+                compactWeeklyFilter("Ubicación", selection: $weeklySelectedLocation,
+                    values: ["Todas"] + Array(Set(calendarSourceItems.map { $0.locationName.activityLocationSummary } + (weeklySelectedLocation == "Todas" ? [] : [weeklySelectedLocation]))).sorted())
                 Button {
-                    weeklyQuery = ""
                     weeklySelectedSubsystem = "Todos"
                     weeklySelectedCategory = "Todas"
                     weeklySelectedLocation = "Todas"
-                    weeklyPendingPage = 0
                 } label: {
-                    Label("Limpiar", systemImage: "arrow.counterclockwise")
-                        .frame(minHeight: 42)
+                    Image(systemName: "arrow.counterclockwise").frame(width: 42, height: 42)
                 }
                 .buttonStyle(.glass)
+                .accessibilityLabel("Limpiar filtros del calendario")
             }
         }
     }
 
-    private func compactWeeklyFilter(
-        _ title: String,
-        selection: Binding<String>,
-        values: [String]
-    ) -> some View {
+    private func compactWeeklyFilter(_ title: String, selection: Binding<String>, values: [String]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title.uppercased())
                 .font(.system(size: 9, weight: .bold))
@@ -1715,593 +1662,137 @@ struct PCONPlanningView: View {
             .labelsHidden()
         }
         .padding(.horizontal, AppSpacing.sm)
-        .frame(width: 135, height: 42, alignment: .leading)
+        .frame(width: 145, height: 42, alignment: .leading)
         .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private var compactWeekNavigation: some View {
-        HStack(spacing: AppSpacing.sm) {
-            Button {
-                weekStart = calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
-                weeklyPendingPage = 0
-                Task { await loadWeekly() }
-            } label: {
-                Image(systemName: "chevron.left").frame(width: 34, height: 34)
-            }
-            .buttonStyle(.glass)
-
-            Text("Semana")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            Button {
-                weekStart = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
-                weeklyPendingPage = 0
-                Task { await loadWeekly() }
-            } label: {
-                Image(systemName: "chevron.right").frame(width: 34, height: 34)
-            }
-            .buttonStyle(.glass)
-
-            Text(Self.weekRangeLabel(start: weekStart))
-                .font(.subheadline.bold())
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
+    @ViewBuilder
+    private func calendarBoard(height: CGFloat) -> some View {
+        if showsWeek {
+            weeklyScheduleBoard.frame(height: max(420, height - 220))
+        } else {
+            monthlyCalendar
         }
     }
 
-    private var weeklyMetrics: some View {
-        HStack(spacing: AppSpacing.sm) {
-            weeklyMetric(value: weeklyPlannedCount, title: "Planificados", color: .blue)
-            weeklyMetric(value: weeklyProposals.count, title: "Con fecha", color: BrandColor.green)
-            weeklyMetric(value: availableWeeklyItems.count, title: "Pendientes", color: BrandColor.amber)
-            weeklyMetric(value: weeklyConflictCount, title: "Conflictos", color: BrandColor.red)
-        }
-    }
+    private var weeklyHourHeight: CGFloat { 44 }
+    private var weeklyDayWidth: CGFloat { 120 }
 
-    private func weeklyMetric(value: Int, title: String, color: Color) -> some View {
-        HStack(spacing: AppSpacing.sm) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(String(value)).font(.headline)
-                Text(title).font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, AppSpacing.sm)
-        .frame(minWidth: 90, minHeight: 44, alignment: .leading)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var confirmWeekButton: some View {
-        let canConfirm = canEdit
-            && weekDetail?.session.status == "DRAFT"
-            && weeklyDraftProposalCount > 0
-        return Button {
-            isConfirmingWeek = true
-        } label: {
-            Label("Confirmar semana", systemImage: "arrow.right")
-                .font(.subheadline.bold())
-                .frame(minHeight: 36)
-        }
-        .buttonStyle(.glassProminent)
-        .disabled(!canConfirm)
-        .opacity(canConfirm ? 1 : 0.55)
-    }
-
-    private var weeklyOptionsMenu: some View {
-        Menu {
-            Button {
-                showsHistory = true
-                Task { await loadHistory() }
-            } label: {
-                Label("Ver historial", systemImage: "clock.arrow.circlepath")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-                .frame(width: 36, height: 36)
-        }
-        .buttonStyle(.glass)
-        .accessibilityLabel("Más opciones de programación semanal")
+    private var weekDates: [Date] {
+        PCONCalendarSupport.weekDates(containing: weekStart)
     }
 
     private var weeklyScheduleBoard: some View {
         GlassPanel {
             ScrollView([.horizontal, .vertical], showsIndicators: true) {
                 HStack(alignment: .top, spacing: 0) {
-                    weeklyTimeAxis
-                    ForEach(weekDates, id: \.self) { day in
-                        weeklyGridDayColumn(day)
+                    VStack(spacing: 0) {
+                        Text("Hora").font(.caption2.bold()).frame(height: 44)
+                        ForEach(0..<24, id: \.self) { hour in
+                            Text(String(format: "%02d:00", hour))
+                                .font(.caption2).foregroundStyle(.secondary)
+                                .frame(width: 48, height: weeklyHourHeight, alignment: .top)
+                                .overlay(alignment: .top) { Divider() }
+                        }
                     }
+                    ForEach(weekDates, id: \.self) { day in weeklyGridDayColumn(day) }
                 }
-            }
-            .frame(maxHeight: .infinity)
-        }
-    }
-
-    private var weeklyTimeAxis: some View {
-        VStack(spacing: 0) {
-            Text("Hora")
-                .font(.caption2.bold())
-                .foregroundStyle(.secondary)
-                .frame(height: weeklyHeaderHeight)
-            ForEach(0..<24, id: \.self) { hour in
-                Text(String(format: "%02d:00", hour))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 48, height: weeklyHourHeight, alignment: .top)
-                    .overlay(alignment: .top) { Divider() }
             }
         }
     }
 
     private func weeklyGridDayColumn(_ day: Date) -> some View {
-        let proposals = weeklyProposals.filter {
-            calendar.isDate($0.proposedStartAt, inSameDayAs: day)
-        }
-        let isToday = calendar.isDateInToday(day)
+        let selected = calendar.isDate(day, inSameDayAs: selectedCalendarDay)
+        let blocks = weeklyBlocks(on: day)
+        let lanes = max(1, (blocks.map(\.lane).max() ?? 0) + 1)
+        let blockWidth = (weeklyDayWidth - 8) / CGFloat(lanes)
         return VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(Self.weekdayFormatter.string(from: day).capitalized)
-                Text(day, format: .dateTime.day())
+            Button {
+                selectCalendarDay(day)
+            } label: {
+                VStack(spacing: 2) {
+                    Text(Self.weekdayFormatter.string(from: day).capitalized)
+                    Text(day, format: .dateTime.day().month(.abbreviated))
+                }
+                .font(.caption2.bold())
+                .frame(width: weeklyDayWidth, height: 44)
+                .background(selected ? BrandColor.red.opacity(0.12) : Color.clear)
             }
-            .font(.caption2.bold())
-            .foregroundStyle(isToday ? BrandColor.red : .secondary)
-            .frame(width: weeklyDayWidth, height: weeklyHeaderHeight)
-            .background(isToday ? BrandColor.red.opacity(0.08) : Color.clear)
-
+            .buttonStyle(.plain)
+            .accessibilityLabel("Seleccionar \(Self.fullDateFormatter.string(from: day))")
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     ForEach(0..<24, id: \.self) { _ in
-                        Rectangle()
-                            .fill(isToday ? BrandColor.red.opacity(0.025) : Color.clear)
+                        Rectangle().fill(selected ? BrandColor.red.opacity(0.025) : Color.clear)
                             .frame(width: weeklyDayWidth, height: weeklyHourHeight)
                             .overlay(alignment: .top) { Divider() }
                     }
                 }
-                ForEach(proposals) { proposal in
-                    let geometry = proposalGeometry(proposal)
-                    weeklyProposalBlock(proposal)
-                        .frame(width: weeklyDayWidth - 10, height: geometry.height)
-                        .offset(x: 5, y: geometry.offset)
-                }
-            }
-            .frame(
-                width: weeklyDayWidth,
-                height: weeklyHourHeight * CGFloat(weeklyVisibleHours),
-                alignment: .topLeading
-            )
-        }
-        .overlay(alignment: .leading) { Divider() }
-    }
-
-    private func weeklyProposalBlock(_ proposal: PCONProposal) -> some View {
-        let color = proposal.status == "CONFIRMED" ? BrandColor.green : Color.blue
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(proposal.activityTitle)
-                .lineLimit(2)
-                .font(.caption2.bold())
-            Text(Self.proposalTimeRange(proposal))
-                .font(.system(size: 9, weight: .semibold))
-        }
-        .foregroundStyle(color)
-        .padding(5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(color.opacity(0.11), in: RoundedRectangle(cornerRadius: 5))
-        .overlay(alignment: .leading) { Rectangle().fill(color).frame(width: 3) }
-        .clipped()
-        .contextMenu {
-            if canEdit, weekDetail?.session.status == "DRAFT" {
-                Button(role: .destructive) {
-                    Task { await deleteProposal(proposal) }
-                } label: {
-                    Label("Quitar de la semana", systemImage: "trash")
-                }
-            }
-        }
-    }
-
-    private var weeklyPendingPanel: some View {
-        GlassPanel {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                HStack {
-                    SectionHeaderText(
-                        title: "Pendientes del mes",
-                        subtitle: "Asigna una fecha para incorporarlos a una semana"
-                    )
-                    Spacer()
-                    Text(String(availableWeeklyItems.count))
-                        .font(.caption.bold())
-                        .foregroundStyle(BrandColor.red)
-                        .padding(7)
-                        .background(BrandColor.red.opacity(0.10), in: Circle())
-                }
-                if availableWeeklyItems.isEmpty {
-                    ContentUnavailableView(
-                        "Sin pendientes",
-                        systemImage: "calendar.badge.checkmark",
-                        description: Text("Todas las ocurrencias del periodo tienen fecha.")
-                    )
-                    .frame(minHeight: 220)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: AppSpacing.sm) {
-                            ForEach(weeklyPendingPageItems) { item in
-                                Button {
-                                    schedulingItem = item
-                                } label: {
-                                    HStack(spacing: AppSpacing.sm) {
-                                        Circle().fill(BrandColor.amber).frame(width: 7, height: 7)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.maintenanceName).font(.caption.bold()).lineLimit(2)
-                                            Text("\(item.equipmentName) · \(item.subsystemCode)")
-                                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                            Text(item.locationName.activityLocationSummary)
-                                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.bold()).foregroundStyle(.tertiary)
-                                    }
-                                    .padding(AppSpacing.sm)
-                                    .background(
-                                        Color.primary.opacity(0.035),
-                                        in: RoundedRectangle(cornerRadius: 7)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .frame(maxHeight: .infinity)
-
-                    PaginationBar(
-                        currentPage: weeklyPendingSafePage,
-                        pageCount: weeklyPendingPageCount
-                    ) { selectedPage in
-                        weeklyPendingPage = selectedPage
-                    }
-
-                    Menu {
-                        ForEach(weeklyPendingPageItems) { item in
-                            Button {
-                                schedulingItem = item
-                            } label: {
-                                Label(item.maintenanceName, systemImage: "calendar.badge.plus")
-                            }
-                        }
-                    } label: {
-                        Label("Asignar al calendario", systemImage: "calendar.badge.plus")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 38)
-                    }
-                    .buttonStyle(.glassProminent)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-
-    private var weekPicker: some View {
-        GlassPanel {
-            HStack {
-                Button {
-                    weekStart = calendar.date(byAdding: .day, value: -7, to: weekStart) ?? weekStart
-                    Task { await loadWeekly() }
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.glass)
-
-                Spacer()
-                VStack(spacing: 3) {
-                    Text("SEMANA DEL")
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                    Text(Self.weekFormatter.string(from: weekStart))
-                        .font(.title3.bold())
-                }
-                Spacer()
-
-                Button {
-                    weekStart = calendar.date(byAdding: .day, value: 7, to: weekStart) ?? weekStart
-                    Task { await loadWeekly() }
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.glass)
-            }
-        }
-    }
-
-    private var weeklySummary: some View {
-        GlassPanel {
-            HStack(spacing: AppSpacing.lg) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Acuerdo semanal")
-                        .font(.title3.bold())
-                    Text(weekDetailSubtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Label(
-                    "\(weekDetail?.proposals.count ?? 0) propuestas",
-                    systemImage: "calendar.badge.clock"
-                )
-                .font(.headline)
-                if canEdit, let detail = weekDetail,
-                   detail.session.status == "DRAFT",
-                   !detail.proposals.isEmpty {
+                ForEach(blocks, id: \.item.id) { block in
                     Button {
-                        isConfirmingWeek = true
+                        selectCalendarDay(day)
                     } label: {
-                        Label("Confirmar semana", systemImage: "checkmark.seal.fill")
-                    }
-                    .buttonStyle(.glassProminent)
-                }
-            }
-        }
-    }
-
-    private var weeklyHierarchy: some View {
-        let subsystems = Dictionary(grouping: availableWeeklyItems, by: \.subsystemCode)
-        return ForEach(subsystems.keys.sorted(), id: \.self) { subsystem in
-            ContentGlassPanel {
-                DisclosureGroup {
-                    let equipment = Dictionary(
-                        grouping: subsystems[subsystem, default: []],
-                        by: \.equipmentName
-                    )
-                    VStack(spacing: AppSpacing.sm) {
-                        ForEach(equipment.keys.sorted(), id: \.self) { equipmentName in
-                            DisclosureGroup {
-                                VStack(spacing: AppSpacing.sm) {
-                                    ForEach(equipment[equipmentName, default: []]) { item in
-                                        weeklyOccurrenceRow(item)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(block.item.planningState.color.opacity(0.15))
+                            .frame(width: max(1, blockWidth - 2), height: block.height)
+                            .overlay(alignment: .topLeading) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(block.item.maintenanceName)
+                                        .font(.caption2.bold())
+                                        .lineLimit(block.height >= 48 ? 2 : 1)
+                                    if block.height >= 36,
+                                       let start = block.item.proposedStartAt ?? block.item.scheduledStartAt {
+                                        Text(Self.timeRange(block.item, start: start))
+                                            .font(.system(size: 9))
+                                            .lineLimit(1)
                                     }
                                 }
-                                .padding(.top, AppSpacing.sm)
-                            } label: {
-                                Label(equipmentName, systemImage: "server.rack")
-                                    .font(.headline)
+                                .foregroundStyle(block.item.planningState.color)
+                                .padding(4)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
                             }
-                            .padding(AppSpacing.sm)
-                            .background(
-                                Color.primary.opacity(0.035),
-                                in: RoundedRectangle(cornerRadius: 8)
-                            )
-                        }
+                            .clipShape(.rect(cornerRadius: 5))
+                            .contentShape(.rect)
                     }
-                    .padding(.top, AppSpacing.md)
-                } label: {
-                    HStack {
-                        Label(subsystem, systemImage: "square.stack.3d.up.fill")
-                            .font(.title3.bold())
-                        Spacer()
-                        Text("\(subsystems[subsystem]?.count ?? 0)")
-                            .font(.caption.bold())
-                    }
+                    .buttonStyle(.plain)
+                    .offset(x: 4 + CGFloat(block.lane) * blockWidth, y: block.offset)
+                    .accessibilityLabel("\(block.item.maintenanceName), \(block.item.planningState.label)")
+                    .accessibilityValue((block.item.proposedStartAt ?? block.item.scheduledStartAt)
+                        .map { Self.timeRange(block.item, start: $0) } ?? "")
                 }
             }
+            .frame(width: weeklyDayWidth, height: 24 * weeklyHourHeight, alignment: .topLeading)
+            .clipped()
         }
     }
 
-    private func weeklyOccurrenceRow(_ item: PCONPlanItem) -> some View {
-        HStack(alignment: .center, spacing: AppSpacing.md) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.maintenanceName)
-                    .font(.headline)
-                Text(item.locationName.activityLocationSummary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                HStack(spacing: AppSpacing.md) {
-                    if let minutes = item.estimatedMinutes {
-                        Label("\(minutes) min", systemImage: "clock")
-                    }
-                    if let workers = item.requiredWorkers {
-                        Label("\(workers)", systemImage: "person.2")
-                    }
-                    Text(item.planningState.label)
-                        .foregroundStyle(item.planningState.color)
-                }
-                .font(.caption.weight(.semibold))
-            }
-            Spacer()
-            if canEdit {
-                Button {
-                    schedulingItem = item
-                } label: {
-                    Label(
-                        item.scheduledStartAt == nil ? "Programar" : "Reprogramar",
-                        systemImage: "calendar.badge.plus"
-                    )
-                        .frame(minWidth: 120)
-                }
-                .buttonStyle(.glass)
-            }
+    private func weeklyBlocks(on day: Date) -> [(item: PCONPlanItem, offset: CGFloat, height: CGFloat, lane: Int)] {
+        let source = filteredCalendarItems
+        let events: [PCONCalendarSupport.Event] = source.compactMap { item in
+            guard let start = item.proposedStartAt ?? item.scheduledStartAt else { return nil }
+            let reportedEnd = item.proposedEndAt ?? item.scheduledEndAt ?? start
+            let end = reportedEnd > start ? reportedEnd
+                : start.addingTimeInterval(Double(max(15, item.estimatedMinutes ?? 15)) * 60)
+            return PCONCalendarSupport.Event(id: item.id, start: start, end: end)
         }
-        .padding(AppSpacing.md)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func proposalPanel(_ detail: PCONWeekDetail) -> some View {
-        GlassPanel {
-            VStack(alignment: .leading, spacing: AppSpacing.md) {
-                SectionHeaderText(
-                    title: "Propuestas de la semana",
-                    subtitle: "Se publicarán juntas al confirmar el bloque"
-                )
-                ForEach(detail.proposals) { proposal in
-                    HStack(spacing: AppSpacing.md) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(proposal.activityTitle)
-                                .font(.headline)
-                            Text(proposal.equipmentName)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Text(Self.dateTimeFormatter.string(from: proposal.proposedStartAt))
-                                .font(.subheadline.weight(.semibold))
-                            if let reason = proposal.reason {
-                                Text(reason)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        if canEdit, detail.session.status == "DRAFT" {
-                            Button(role: .destructive) {
-                                Task { await deleteProposal(proposal) }
-                            } label: {
-                                Image(systemName: "trash")
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
-                    .padding(AppSpacing.md)
-                    .background(
-                        Color.primary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
-                }
-            }
+        let byID = Dictionary(source.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return PCONCalendarSupport.blocks(events, on: day, hourHeight: Double(weeklyHourHeight)).compactMap { block in
+            guard let item = byID[block.id] else { return nil }
+            return (item, CGFloat(block.offset), CGFloat(block.height), block.lane)
         }
     }
 
-    private var filteredWeeklyItems: [PCONPlanItem] {
-        weeklyItems.filter { item in
-            let normalizedQuery = weeklyQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            let searchableText = [
-                item.maintenanceName,
-                item.equipmentName,
-                item.subsystemCode,
-                item.locationName
-            ]
-            .joined(separator: " ")
-            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
-            return (normalizedQuery.isEmpty || searchableText.contains(normalizedQuery))
-                && (weeklySelectedSubsystem == "Todos" || item.subsystemCode == weeklySelectedSubsystem)
-                && (weeklySelectedCategory == "Todas" || item.equipmentCategory == weeklySelectedCategory)
-                && (weeklySelectedLocation == "Todas"
-                    || item.locationName.activityLocationSummary == weeklySelectedLocation)
-        }
+    private func selectCalendarDay(_ date: Date) {
+        selectedCalendarDay = date
+        selectedYear = calendar.component(.year, from: date)
+        selectedMonth = calendar.component(.month, from: date)
     }
-
-    private var availableWeeklyItems: [PCONPlanItem] {
-        filteredWeeklyItems.filter {
-            $0.activityStatus == "SCHEDULED"
-                && ($0.planningState == .monthOnly || $0.planningState == .reschedulePending)
-        }
-    }
-
-    private var weeklySubsystems: [String] {
-        ["Todos"] + Array(Set(weeklyItems.map(\.subsystemCode))).sorted()
-    }
-
-    private var weeklyCategories: [String] {
-        ["Todas"] + Array(Set(weeklyItems.map(\.equipmentCategory))).sorted()
-    }
-
-    private var weeklyLocations: [String] {
-        ["Todas"] + Array(Set(weeklyItems.map { $0.locationName.activityLocationSummary })).sorted()
-    }
-
-    private var weeklyFilterSignature: String {
-        [
-            weeklyQuery,
-            weeklySelectedSubsystem,
-            weeklySelectedCategory,
-            weeklySelectedLocation
-        ].joined(separator: "|")
-    }
-
-    private var weeklyPendingPageSize: Int { 4 }
-
-    private var weeklyPendingPageCount: Int {
-        max(1, Int(ceil(Double(availableWeeklyItems.count) / Double(weeklyPendingPageSize))))
-    }
-
-    private var weeklyPendingSafePage: Int {
-        min(weeklyPendingPage, weeklyPendingPageCount - 1)
-    }
-
-    private var weeklyPendingPageItems: [PCONPlanItem] {
-        let start = weeklyPendingSafePage * weeklyPendingPageSize
-        guard start < availableWeeklyItems.count else { return [] }
-        let end = min(start + weeklyPendingPageSize, availableWeeklyItems.count)
-        return Array(availableWeeklyItems[start..<end])
-    }
-
-    private var weeklyProposals: [PCONProposal] {
-        let filteredActivityIDs = Set(filteredWeeklyItems.map(\.activityID))
-        return (weekDetail?.proposals ?? [])
-            .filter { filteredActivityIDs.contains($0.activityID) }
-            .sorted { $0.proposedStartAt < $1.proposedStartAt }
-    }
-
-    private var weeklyDraftProposalCount: Int {
-        weekDetail?.proposals.filter { $0.status == "PROPOSED" }.count ?? 0
-    }
-
-    private var weeklyPlannedCount: Int {
-        weeklyProposals.count + availableWeeklyItems.count
-    }
-
-    private var weeklyConflictCount: Int {
-        var conflicts = 0
-        for index in weeklyProposals.indices {
-            for otherIndex in weeklyProposals.indices where otherIndex > index {
-                let first = weeklyProposals[index]
-                let second = weeklyProposals[otherIndex]
-                guard calendar.isDate(first.proposedStartAt, inSameDayAs: second.proposedStartAt) else {
-                    continue
-                }
-                if first.proposedStartAt < second.proposedEndAt
-                    && second.proposedStartAt < first.proposedEndAt {
-                    conflicts += 1
-                }
-            }
-        }
-        return conflicts
-    }
-
-    private var weeklyHeaderHeight: CGFloat { 34 }
-    private var weeklyHourHeight: CGFloat { 44 }
-    private var weeklyDayWidth: CGFloat { 108 }
-    private var weeklyVisibleHours: Int { 24 }
-
-    private func proposalGeometry(_ proposal: PCONProposal) -> (offset: CGFloat, height: CGFloat) {
-        let startComponents = calendar.dateComponents([.hour, .minute], from: proposal.proposedStartAt)
-        let startMinute = (startComponents.hour ?? 8) * 60 + (startComponents.minute ?? 0)
-        let durationMinutes = max(
-            Int(proposal.proposedEndAt.timeIntervalSince(proposal.proposedStartAt) / 60),
-            15
-        )
-        let endMinute = startMinute + durationMinutes
-        let visibleStart = 0
-        let visibleEnd = 24 * 60
-        let clampedStart = min(max(startMinute, visibleStart), visibleEnd)
-        let clampedEnd = min(max(endMinute, clampedStart + 15), visibleEnd)
-        let offset = CGFloat(clampedStart - visibleStart) / 60 * weeklyHourHeight
-        let availableHeight = weeklyHourHeight * CGFloat(weeklyVisibleHours) - offset
-        let durationHeight = CGFloat(clampedEnd - clampedStart) / 60 * weeklyHourHeight
-        return (offset, min(max(durationHeight, 28), availableHeight))
-    }
-
-    private var weekDates: [Date] {
-        (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: weekStart) }
-    }
-
     private var monthlyDatedItems: [PCONPlanItem] {
-        monthlyItems.filter { ($0.proposedStartAt ?? $0.scheduledStartAt) != nil }
+        calendarMetricItems.filter { ($0.proposedStartAt ?? $0.scheduledStartAt) != nil }
     }
 
     private var monthlyPendingItems: [PCONPlanItem] {
-        monthlyItems.filter {
+        calendarMetricItems.filter {
             $0.planningState == .monthOnly || $0.planningState == .reschedulePending
         }
     }
@@ -2335,10 +1826,14 @@ struct PCONPlanningView: View {
     }
 
     private func items(on date: Date) -> [PCONPlanItem] {
-        monthlyItems
+        filteredCalendarItems
             .filter { item in
                 guard let itemDate = item.proposedStartAt ?? item.scheduledStartAt else { return false }
-                return calendar.isDate(itemDate, inSameDayAs: date)
+                if calendar.isDate(itemDate, inSameDayAs: date) { return true }
+                guard showsWeek, let end = item.proposedEndAt ?? item.scheduledEndAt else { return false }
+                let dayStart = calendar.startOfDay(for: date)
+                let dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
+                return itemDate < dayEnd && end > dayStart
             }
             .sorted {
                 ($0.proposedStartAt ?? $0.scheduledStartAt ?? .distantFuture)
@@ -2353,7 +1848,14 @@ struct PCONPlanningView: View {
         return items.first?.planningState.color ?? .secondary
     }
 
-    private func moveSelectedMonth(by value: Int) {
+    private func moveCalendar(by value: Int) {
+        if showsWeek {
+            let next = calendar.date(byAdding: .day, value: value * 7, to: selectedCalendarDay) ?? selectedCalendarDay
+            selectCalendarDay(next)
+            weekStart = Self.startOfWeek(next)
+            Task { await loadMonthly() }
+            return
+        }
         var components = DateComponents()
         components.year = selectedYear
         components.month = selectedMonth
@@ -2363,18 +1865,10 @@ struct PCONPlanningView: View {
         selectedYear = calendar.component(.year, from: next)
         selectedMonth = calendar.component(.month, from: next)
         selectedCalendarDay = next
+        weekStart = Self.startOfWeek(next)
         Task { await loadMonthly() }
     }
 
-    private var weekDetailSubtitle: String {
-        guard let detail = weekDetail else {
-            return canEdit ? "Aún no hay propuestas" : "Aún no existe programación"
-        }
-        if detail.session.status == "CONFIRMED" {
-            return "Semana confirmada · versión \(detail.session.version)"
-        }
-        return "\(detail.proposals.count) propuestas pendientes de confirmación"
-    }
 
     private var allGroupKeys: [String] {
         guard let rows = annualPlan?.rows else { return [] }
@@ -2533,25 +2027,38 @@ struct PCONPlanningView: View {
             await loadAnnual()
         case .monthly:
             await loadMonthly()
-        case .weekly:
-            await loadWeekly()
         }
     }
 
     @MainActor
     private func loadMonthly() async {
+        let requestID = UUID()
+        calendarLoadID = requestID
+        let year = selectedYear
+        let month = selectedMonth
+        let isWeek = showsWeek
+        let start = weekStart
+        let dates = weekDates
         isLoading = true
-        defer { isLoading = false }
+        defer { if calendarLoadID == requestID { isLoading = false } }
         do {
-            monthlyItems = try await withService { service, token in
-                try await service.plan(
-                    year: selectedYear,
-                    month: selectedMonth,
-                    query: query,
-                    token: token
-                ).items
+            let items: [PCONPlanItem] = try await withService { service, token in
+                if !isWeek {
+                    return try await service.plan(year: year, month: month, query: "", token: token).items
+                }
+                var loaded: [UUID: PCONPlanItem] = [:]
+                for period in PCONCalendarSupport.periods(containing: dates) {
+                    let page = try await service.plan(year: period.year, month: period.month, query: "", token: token)
+                    for item in page.items { loaded[item.id] = item }
+                }
+                return Array(loaded.values)
             }
+            guard calendarLoadID == requestID, showsWeek == isWeek,
+                  selectedYear == year, selectedMonth == month,
+                  !isWeek || weekStart == start else { return }
+            if isWeek { weeklyItems = items } else { monthlyItems = items }
         } catch {
+            guard calendarLoadID == requestID else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -2574,7 +2081,8 @@ struct PCONPlanningView: View {
                     token: token
                 ).items
             }
-            guard selectedYear == year, selectedMonth == month else { return }
+            guard selectedYear == year, selectedMonth == month,
+                  calendar.isDate(selectedCalendarDay, inSameDayAs: selectedDay) else { return }
             monthlyItems = latestItems
             let candidates = latestItems
                 .filter {
@@ -2582,6 +2090,7 @@ struct PCONPlanningView: View {
                         && $0.month == month
                         && $0.activityStatus == "SCHEDULED"
                         && $0.planningState == .monthOnly
+                        && matchesCalendarFilters($0)
                 }
                 .sorted {
                     if $0.maintenanceName == $1.maintenanceName {
@@ -2803,40 +2312,6 @@ struct PCONPlanningView: View {
         }
     }
 
-    @MainActor
-    private func loadWeekly() async {
-        isLoading = true
-        defer { isLoading = false }
-        do {
-            weeklyItems = try await withService { service, token in
-                var loaded: [UUID: PCONPlanItem] = [:]
-                let periods = Set(weekDates.map {
-                    "\(calendar.component(.year, from: $0))-\(calendar.component(.month, from: $0))"
-                })
-                for period in periods {
-                    let parts = period.split(separator: "-").compactMap { Int($0) }
-                    guard parts.count == 2 else { continue }
-                    let page = try await service.plan(
-                        year: parts[0],
-                        month: parts[1],
-                        query: "",
-                        token: token
-                    )
-                    for item in page.items { loaded[item.id] = item }
-                }
-                return Array(loaded.values)
-            }
-            do {
-                weekDetail = try await withService { service, token in
-                    try await service.currentWeek(Self.apiDate(weekStart), token: token)
-                }
-            } catch {
-                weekDetail = nil
-            }
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
 
     @MainActor
     private func loadHistory() async {
@@ -2865,7 +2340,7 @@ struct PCONPlanningView: View {
         do {
             let targetWeek = Self.startOfWeek(start)
             let targetWeekKey = Self.apiDate(targetWeek)
-            let detail = try await withService { service, token in
+            _ = try await withService { service, token in
                 let current: PCONWeekDetail
                 do {
                     let existing = try await service.currentWeek(targetWeekKey, token: token)
@@ -2884,9 +2359,6 @@ struct PCONPlanningView: View {
                     token: token
                 )
             }
-            if section == .weekly, calendar.isDate(targetWeek, inSameDayAs: weekStart) {
-                weekDetail = detail
-            }
             await loadCurrentSection()
             return true
         } catch {
@@ -2895,21 +2367,6 @@ struct PCONPlanningView: View {
         }
     }
 
-    @MainActor
-    private func deleteProposal(_ proposal: PCONProposal) async {
-        do {
-            try await withService { service, token in
-                try await service.deleteProposal(
-                    sessionID: proposal.sessionID,
-                    activityID: proposal.activityID,
-                    token: token
-                )
-            }
-            await loadWeekly()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
 
     @MainActor
     private func clearTentativeDate(_ item: PCONPlanItem) async {
@@ -2963,18 +2420,6 @@ struct PCONPlanningView: View {
         }
     }
 
-    @MainActor
-    private func confirmWeek() async {
-        guard let sessionID = weekDetail?.session.id else { return }
-        do {
-            weekDetail = try await withService { service, token in
-                try await service.confirm(sessionID: sessionID, token: token)
-            }
-            await loadWeekly()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
 
     private func withService<Value>(
         _ operation: (PCONService, String) async throws -> Value
@@ -2988,8 +2433,7 @@ struct PCONPlanningView: View {
     }
 
     private static func startOfWeek(_ date: Date) -> Date {
-        Calendar(identifier: .iso8601).dateInterval(of: .weekOfYear, for: date)?.start
-            ?? date
+        PCONCalendarSupport.startOfWeek(date)
     }
 
     private static func apiDate(_ date: Date) -> String {
@@ -3298,7 +2742,7 @@ private struct AnnualTentativeScheduleSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("Estas fechas crean propuestas de la semana. Podrás validarlas o modificarlas después desde Programación semanal antes de confirmarlas.")
+                    Text("Estas fechas crean propuestas de la semana. Podrás validarlas, modificarlas o confirmarlas desde Calendario.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 } header: {

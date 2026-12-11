@@ -73,6 +73,24 @@ do not assume another environment has migrated.
   component. Camera captures can also go
   to the iPad Photos library when permission is granted. Photos do not replace server evidence.
 
+### Daily Preventive Notifications
+
+- `Views/Preventive/ActivityNotificationsView.swift` is reachable from Inicio, Preventivos and
+  completed preventive details. Select operational date/shift and completed jobs, review/edit
+  email-only fields, preview and open native Mail. Two fixed templates: conformity and shift
+  summary with an eight-column HTML table. Prepare each separately with the same selection.
+- `/api/v1/activity-notifications/{activities,preview}` loads latest finalized preventive sources
+  and validates preparation. Calibration companions and drafts are not duplicate jobs. Date grouping
+  uses America/Lima completion time: day `(08:00,20:00]`, night `(20:00,next 08:00]`.
+- Recipient is always resolved from the authenticated user; no recipient parameter. Existing
+  preventive WRITE permission gates preparation. Edits never update source reports. Reopened
+  jobs or changed finalized version IDs require reload. Conformity checks operative outcomes and
+  acknowledgement; summary requires SAP-upload acknowledgement (not a SAP integration).
+- Shared `ReportMailComposer` accepts optional HTML, default false for previous report flows.
+  No SMTP, automatic daily scheduling, attachments or schema changes. Configured iPad Mail is
+  required; sent callback is not delivery proof. See `docs/activity-notifications.md` and the
+  notification template/integration tests. No actual mail is sent by automated verification.
+
 ### Corrective Solution Consultation
 
 - Correctivos has a Consulta de soluciones entry; active detail offers Ver casos similares.
@@ -92,16 +110,19 @@ do not assume another environment has migrated.
 
 ### PCON
 
-- Plan anual, Calendario mensual, and Programación semanal share planning state and color guides
-  above the timetable. Annual planning supports year copying; monthly planning supports confirming
-  the day and removing tentative dates.
+- PCON exposes Plan anual and Calendario. Calendario unifies Mes/Semana with shared subsystem,
+  category and location filters, selected day, counters, color guide and the original monthly
+  day panel/actions. The independent Programación semanal screen and pending/summary panels are
+  removed. Annual planning, API persistence and programming history remain unchanged.
 - **Agregar mantenimiento al día** lists only activities of the displayed month without an
   assigned date (Solo mes), with search and subsystem/category/location filters. Preserve proper
   first-open loading and empty states.
-- Weekly planning shows 24 hours, a compact header with week navigation and filters plus a row of
-  indicators, conflicts and actions. On a wide iPad, paginated Pendientes del mes sit alongside the
-  timetable. Keep controls visible in short windows and retain access to overnight slots.
-  Pagination supports direct numbered navigation when the page count is known.
+- Semana reuses the 24-hour grid and the same day panel. Headers/events select the day; dates are
+  edited/confirmed through the existing panel. Navigation advances months or weeks by mode and
+  preserves filters/selection. Fetch both months for cross-month/year weeks. Render all dated
+  plan items, not just draft proposals; do not create sessions on view changes. Date/layout logic
+  is in `Models/PCONCalendarSupport.swift`, with standalone Swift regression tests for boundaries,
+  midnight clipping and overlap lanes. See `docs/pcon-unified-calendar.md`.
 
 ### Equipos, Componentes And Stock
 

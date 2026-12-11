@@ -30,6 +30,7 @@ services:
       POSTGRES_PORT: 5432
       ATTACHMENT_STORAGE_PATH: /app/backend/storage/attachments
       REPORT_STORAGE_PATH: /app/backend/storage/reports
+      CHAT_KNOWLEDGE_PATH: /app/backend/storage/chat-knowledge
       # The selected environment may override this path. Keep the container
       # default aligned with Settings.report_logo_path.
       REPORT_LOGO_PATH: ${REPORT_LOGO_PATH:-/app/backend/assets/Hitachi-Logo-v2.png}
@@ -38,6 +39,7 @@ services:
     volumes:
       # Persistent host storage for evidence and generated PDF artifacts.
       - ${STORAGE_HOST_PATH:?Set STORAGE_HOST_PATH in the selected environment}:/app/backend/storage
+      - ./config/chat:/app/backend/config/chat:ro
     depends_on:
       postgres:
         condition: service_healthy

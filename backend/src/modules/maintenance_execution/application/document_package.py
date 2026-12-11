@@ -1,11 +1,17 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from uuid import UUID
 
+from modules.maintenance_execution.application.safety_analysis import SafetyAnalysisService, metadata
+from modules.maintenance_execution.application.training_record import metadata as training_metadata
 from modules.maintenance_execution.infrastructure.pdf_service import (
     CalibrationPDFService,
     PreventivePDFService,
 )
 from modules.maintenance_execution.infrastructure.postgres.report_models import (
+    MaintenanceActivityRecord,
+    MaintenanceATSRecord,
+    MaintenanceTrainingRecord,
     MaintenanceReportRecord,
     ReportVersionRecord,
 )
@@ -55,6 +61,22 @@ class ReportDocumentPackageService:
                     generated_report=detail.generated_report,
                 )
             )
+        activity = await self._session.get(MaintenanceActivityRecord, UUID(activity_id))
+        if activity is not None and activity.activity_type == "PREVENTIVE":
+            ats = await self._session.get(MaintenanceATSRecord, activity.id)
+            if ats is not None and ats.started_at is not None:
+                documents.append(ReportDocumentPackageItemDTO(
+                    version_id=str(activity.id), report_kind="SAFETY_ANALYSIS",
+                    display_name="Análisis de Trabajo Seguro (ATS)", document_status="FINALIZED",
+                    generated_report=metadata(ats, activity),
+                ))
+            training = await self._session.get(MaintenanceTrainingRecord, activity.id)
+            if document := training_metadata(training, activity):
+                documents.append(ReportDocumentPackageItemDTO(
+                    version_id=str(activity.id), report_kind="TRAINING_RECORD",
+                    display_name="Registro de Entrenamiento", document_status="FINALIZED",
+                    generated_report=document,
+                ))
         return ReportDocumentPackageDTO(
             activity_id=activity_id,
             documents=documents,
@@ -66,6 +88,8 @@ class ReportDocumentPackageService:
         activity_id: str,
         user_id: str,
     ) -> ReportDocumentPackageDTO:
+        safety = SafetyAnalysisService(self._session)
+        activity = await safety.activity(UUID(activity_id), lock=True)
         package = await self.get(activity_id)
         unfinished = [
             item.display_name
@@ -81,6 +105,12 @@ class ReportDocumentPackageService:
 
         for item in package.documents:
             if item.generated_report is not None:
+                continue
+            if item.report_kind == "SAFETY_ANALYSIS":
+                assert activity is not None
+                ats = await self._session.get(MaintenanceATSRecord, activity.id)
+                assert ats is not None
+                await safety.generate(activity, ats)
                 continue
             service = (
                 CalibrationPDFService(self._session)

@@ -456,7 +456,7 @@ class ReportEvidenceDTO(BaseModel):
 
 class GeneratedReportDTO(BaseModel):
     id: str
-    report_version_id: str
+    report_version_id: str | None = None
     file_name: str
     file_format: str
     file_size_bytes: int | None = None

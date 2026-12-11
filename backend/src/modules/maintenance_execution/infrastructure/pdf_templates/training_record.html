@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Registro de Entrenamiento</title>
+<style>
+@page { size: letter portrait; margin: 54pt 86pt 46pt 55pt; }
+body { margin: 0; font: 6pt/1.2 Arial, "Liberation Sans", sans-serif; color: #000; }
+table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+td, th { border: .65pt solid #000; padding: 0 1pt; overflow-wrap: anywhere; vertical-align: middle; }
+th { text-align: left; }
+tr { break-inside: avoid; }
+.header {
+    display: grid;
+    grid-template-columns: 22.6% 55% 22.4%;
+    height: 38pt;
+    border: .65pt solid #000;
+    margin-bottom: 7pt;
+}
+.header .brand { padding-left: 4pt; display: flex; align-items: center; }
+.brand img { width: 84pt; display: block; }
+.header .title {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    font: bold 7.3pt/1.25 "DejaVu Sans Condensed", sans-serif;
+    border-left: .65pt solid #000;
+}
+.header .metadata { display: grid; grid-template-rows: 42% 29% 29%; border: 1.25pt solid #000; }
+.metadata div { display: block; align-content: center; padding: 0 1pt; }
+.metadata div + div { border-top: 1.25pt solid #000; }
+.bar { background: #d7d7d7; }
+.employer .section { height: 12pt; }
+.employer .small { height: 8pt; }
+.employer .medium { height: 11.5pt; }
+.employer .tall { height: 14pt; }
+.employer .value { text-align: center; font-weight: bold; }
+.details { margin-top: -.65pt; }
+.details .bar { height: 8pt; }
+.details .kind { height: 18pt; }
+.kind th { vertical-align: top; padding-top: 1pt; }
+.details .field { height: 13.8pt; }
+.sig { display: block; width: 62pt; height: 10pt; }
+.hours {
+    display: grid;
+    grid-template-columns: 54% 19.5% 17.2%;
+    justify-content: space-between;
+    text-align: center;
+    border-bottom: .55pt solid #888;
+    margin: 9pt 0 3.5pt;
+}
+.hours h2, .footer h2 { margin: 0; background: #bcbcbc; font-size: 4.5pt; padding: 1.2pt; }
+.hours .value { min-height: 12pt; display: flex; align-items: center; justify-content: center; }
+.attendance thead { background: #bcbcbc; }
+.attendance th { border: 0; border-bottom: 3pt double #999; height: 11.5pt; text-align: center; font-size: 4.5pt; }
+.attendance :is(th, td):first-child { text-align: left; padding-left: 3pt; }
+.attendance tbody tr { height: 13.7pt; }
+.attendance td { border-inline-style: dashed; padding-inline: 3pt; font-size: 5.7pt; }
+.attendance tbody tr:last-child td { border-bottom: 1.4pt double #333; }
+.footer { break-inside: avoid; margin-top: 12pt; }
+.footer-head { display: grid; grid-template-columns: 23% 35% 21%; }
+.footer-head h2:last-child { grid-column: 3; }
+.footer-body { border: 2pt double #000; min-height: 32pt; padding: 1pt; }
+.responsible { margin-left: 58%; display: grid; gap: 1.5pt; }
+.responsible .signature { display: flex; align-items: center; gap: 3pt; }
+.responsible .sig { height: 8pt; }
+</style></head>
+<body>
+{% macro sign(strokes) -%}
+<svg class="sig" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg">
+{% for path in strokes %}<path d="{{ path }}" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>{% endfor %}
+</svg>
+{%- endmacro %}
+<div class="header">
+  <div class="brand"><img src="{{ logo }}" alt="HITACHI · Hitachi Rail STS"></div>
+  <div class="title"><span>REGISTRO DE INDUCCIÓN, CAPACITACIÓN, ENTRENAMIENTO Y<br> SIMULACROS DE EMERGENCIA</span></div>
+  <div class="metadata">
+    <div><strong>Código:</strong> FR-0072.1</div>
+    <div><strong>Versión:</strong> 02</div>
+    <div><strong>Fecha de aprob.:</strong> 15/08/2019</div>
+  </div>
+</div>
+<table class="employer">
+<colgroup><col style="width:54%"><col style="width:28.6%"><col></colgroup>
+<tr class="section"><th colspan="3" class="bar">DATOS DEL EMPLEADOR</th></tr>
+<tr class="small"><th>(1) Razón Social</th><th colspan="2">(2) RUC</th></tr>
+<tr class="medium"><td class="value">Hitachi Rail STS</td><td colspan="2" class="value">20563579553</td></tr>
+<tr class="tall"><th>(3) Domicilio</th><th>(4) Actividad Económica</th><th>(5) N° de trabajadores en el Centro Laboral</th></tr>
+<tr class="tall"><td class="value">Av. Pérez Araníbar - Piso 7 - Oficina 701</td><td class="value">Instalación de maquinaria y equipos industriales</td><td></td></tr>
+</table>
+<table class="details">
+<colgroup><col style="width:23.75%"><col style="width:30.25%"><col style="width:17.7%"><col style="width:5.9%"><col></colgroup>
+<tr class="bar"><th colspan="5">MARCAR (X)</th></tr>
+<tr class="kind">
+{% for label in kinds %}<th{% if loop.index0 == 2 %} colspan="2"{% endif %}>({{ loop.index0 + 6 }}) {{ label }}{% if data.kind == loop.index0 + 6 %} &nbsp;X{% endif %}</th>{% endfor %}
+</tr>
+<tr class="field"><th>(10) Tema:</th><td colspan="4">{{ data.topic }}</td></tr>
+<tr class="field"><th>(11) Fecha:</th><td>{{ date }}</td><th>(13) Nro Horas:</th><td colspan="2">{{ duration }}</td></tr>
+<tr class="field"><th>(12) Nombre del Capacitador:</th><td colspan="4">{{ trainer }}</td></tr>
+<tr class="field"><th>Firma del Capacitador:</th><td colspan="4">{{ sign(paths.trainer) }}</td></tr>
+</table>
+<div class="hours">
+  <div><h2>SUPERVISOR DEL EXPOSITOR</h2><div class="value"></div></div>
+  <div><h2>HORA INICIO</h2><div class="value">{{ data.start_time }}</div></div>
+  <div><h2>HORA TERMINO</h2><div class="value">{{ data.end_time }}</div></div>
+</div>
+<table class="attendance">
+<colgroup><col style="width:6.6%"><col style="width:17.2%"><col style="width:32.9%"><col style="width:26%"><col></colgroup>
+<thead><tr><th>Nro</th><th>DNI/CE/PASAPORTE (15)</th><th>APELLIDOS Y NOMBRES (14)</th><th>EMPRESA / AREA (16)</th><th>FIRMA(17)</th></tr></thead>
+<tbody>
+{% for i in range(20) %}
+{% set person = data.attendees[i] if i < data.attendees | length else none %}
+<tr><td>{{ i + 1 }}</td><td>{{ person.identity if person else '' }}</td>
+<td>{{ person.name if person else '' }}</td><td>{{ person.company if person else '' }}</td>
+<td>{% if person %}{{ sign(paths[person.id]) }}{% endif %}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<div class="footer">
+  <div class="footer-head"><h2>OBSERVACIONES(18)</h2><h2>Responsable del Registro (19)</h2></div>
+  <div class="footer-body"><div class="responsible">
+    <div>Nombre: {{ trainer }}</div>
+    <div>Cargo: {{ data.trainer_role }}</div>
+    <div>Fecha: {{ date }}</div>
+    <div class="signature">Firma: {{ sign(paths.trainer) }}</div>
+  </div></div>
+</div>
+</body>
+</html>
