@@ -618,7 +618,7 @@ struct APIReportDocumentPackageItem: Decodable, Identifiable {
     let documentStatus: String
     let generatedReport: APIGeneratedReport?
 
-    var id: String { versionID }
+    var id: String { "\(reportKind):\(versionID)" }
 
     enum CodingKeys: String, CodingKey {
         case versionID = "version_id"
@@ -632,6 +632,12 @@ struct APIReportDocumentPackageItem: Decodable, Identifiable {
 struct APIReportDocumentPackage: Decodable {
     let activityID: String
     let documents: [APIReportDocumentPackageItem]
+
+    var generatedPreventiveReport: APIReportDocumentPackageItem? {
+        documents.first {
+            ["PREVENTIVE", "PREVENTIVE_MAIN"].contains($0.reportKind) && $0.generatedReport != nil
+        }
+    }
 
     var isGenerated: Bool {
         !documents.isEmpty && documents.allSatisfy { $0.generatedReport != nil }

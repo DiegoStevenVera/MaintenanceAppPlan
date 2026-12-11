@@ -564,7 +564,8 @@ struct PDFPreviewView: View {
                     Task {
                         await loadPDF(
                             versionID: document.versionID,
-                            fileName: generatedReport.fileName
+                            fileName: generatedReport.fileName,
+                            packageDocument: document
                         )
                     }
                 }
@@ -1412,6 +1413,13 @@ struct PDFPreviewView: View {
                 statusMessage = count == 1
                     ? "El PDF quedó listo."
                     : "Los \(count) PDF del mantenimiento quedaron listos."
+                if let document = generatedPackage.generatedPreventiveReport {
+                    await loadPDF(
+                        versionID: document.versionID,
+                        fileName: document.generatedReport?.fileName,
+                        packageDocument: document
+                    )
+                }
             } else {
                 _ = try await session.withValidAccessToken { token in
                     try await reportService.generatePDF(versionID: versionID, accessToken: token)

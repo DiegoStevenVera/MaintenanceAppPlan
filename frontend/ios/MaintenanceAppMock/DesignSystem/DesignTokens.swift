@@ -980,15 +980,16 @@ struct SignaturePreview: View {
 
 struct ReportParticipantsPanel: View {
     @Binding var participants: [ReportFormParticipant]
+    var keepsSelectedInPicker = false
     let onSign: (String) -> Void
-    @State private var showsUnselected = false
+    @State private var showsParticipants = false
 
     private var selectedIndices: [Int] {
         participants.indices.filter { participants[$0].isSelected }
     }
 
-    private var unselectedIndices: [Int] {
-        participants.indices.filter { !participants[$0].isSelected }
+    private var pickerParticipants: [Binding<ReportFormParticipant>] {
+        $participants.filter { keepsSelectedInPicker || !$0.wrappedValue.isSelected }
     }
 
     var body: some View {
@@ -999,19 +1000,19 @@ struct ReportParticipantsPanel: View {
                     subtitle: "\(selectedIndices.count) seleccionado(s)"
                 )
 
-                if !unselectedIndices.isEmpty {
+                if !pickerParticipants.isEmpty {
                     DisclosureGroup(
-                        isExpanded: $showsUnselected
+                        isExpanded: $showsParticipants
                     ) {
                         VStack(spacing: AppSpacing.xs) {
-                            ForEach(unselectedIndices, id: \.self) { index in
+                            ForEach(pickerParticipants, id: \.wrappedValue.id) { participant in
                                 Toggle(
-                                    isOn: $participants[index].isSelected
+                                    isOn: participant.isSelected
                                 ) {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(participants[index].name)
+                                        Text(participant.wrappedValue.name)
                                             .font(.subheadline.weight(.semibold))
-                                        Text(participants[index].role)
+                                        Text(participant.wrappedValue.role)
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                     }
@@ -1022,8 +1023,10 @@ struct ReportParticipantsPanel: View {
                         .padding(.top, AppSpacing.sm)
                     } label: {
                         Label(
-                            "No seleccionados (\(unselectedIndices.count))",
-                            systemImage: "person.2.slash"
+                            keepsSelectedInPicker
+                                ? "Trabajadores (\(pickerParticipants.count))"
+                                : "No seleccionados (\(pickerParticipants.count))",
+                            systemImage: keepsSelectedInPicker ? "person.2" : "person.2.slash"
                         )
                         .font(.subheadline.weight(.semibold))
                     }
@@ -1054,12 +1057,11 @@ struct ReportParticipantsPanel: View {
         participant: Binding<ReportFormParticipant>
     ) -> some View {
         VStack(alignment: .leading, spacing: AppSpacing.sm) {
-            Toggle(isOn: participant.isSelected) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(participant.wrappedValue.name).font(.headline)
-                    Text(participant.wrappedValue.role)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            if keepsSelectedInPicker {
+                participantHeading(participant.wrappedValue)
+            } else {
+                Toggle(isOn: participant.isSelected) {
+                    participantHeading(participant.wrappedValue)
                 }
             }
 
@@ -1094,6 +1096,13 @@ struct ReportParticipantsPanel: View {
             in: RoundedRectangle(cornerRadius: 12)
         )
     }
+
+    private func participantHeading(_ participant: ReportFormParticipant) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(participant.name).font(.headline)
+            Text(participant.role).font(.caption).foregroundStyle(.secondary)
+        }
+    }
 }
 
 struct SignatureCaptureSheet: View {
@@ -1101,7 +1110,7 @@ struct SignatureCaptureSheet: View {
     let participantName: String
     @Binding var strokes: [[CGPoint]]
     let onConfirm: () -> Void
-    @State private var currentStroke: [CGPoint] = []
+    @State private var drawingRevision = 0
 
     var body: some View {
         NavigationStack {
@@ -1111,7 +1120,7 @@ struct SignatureCaptureSheet: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .fill(Color.white)
-                    SignatureCanvas(strokes: strokes, currentStroke: currentStroke, scalesToFit: false)
+                    SignatureCanvas(strokes: strokes, currentStroke: [], scalesToFit: false)
                     VStack {
                         Spacer()
                         Rectangle()
@@ -1126,23 +1135,15 @@ struct SignatureCaptureSheet: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(BrandColor.red.opacity(0.25), lineWidth: 1)
                 }
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            currentStroke.append(value.location)
-                        }
-                        .onEnded { _ in
-                            if !currentStroke.isEmpty {
-                                strokes.append(currentStroke)
-                                currentStroke = []
-                            }
-                        }
-                )
+                .overlay {
+                    SignatureLiveStroke { stroke in strokes.append(stroke) }
+                        .id(drawingRevision)
+                }
 
                 ActionButtonGrid {
                     Button {
                         strokes = []
-                        currentStroke = []
+                        drawingRevision += 1
                     } label: {
                         Label("Limpiar", systemImage: "eraser")
                     }
@@ -1165,6 +1166,24 @@ struct SignatureCaptureSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct SignatureLiveStroke: View {
+    let onCommit: ([CGPoint]) -> Void
+    @State private var points: [CGPoint] = []
+
+    var body: some View {
+        SignatureCanvas(strokes: [], currentStroke: points)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { points.append($0.location) }
+                    .onEnded { _ in
+                        if !points.isEmpty { onCommit(points) }
+                        points = []
+                    }
+            )
     }
 }
 
