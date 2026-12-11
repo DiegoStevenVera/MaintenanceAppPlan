@@ -11,6 +11,8 @@ from modules.asset_management.infrastructure.postgres.models import AssetRecord
 from modules.asset_management.infrastructure.postgres.domain_models import (
     AssetClosureRecord,
 )
+from modules.maintenance_execution.application.safety_analysis import require_generated_for_start
+from modules.maintenance_execution.application.training_record import require_training_for_start
 from modules.maintenance_execution.application.lifecycle import (
     MaintenanceLifecycleCommand,
     resolve_lifecycle_transition,
@@ -492,6 +494,12 @@ class PostgresMaintenanceRepository:
         changed_at = occurred_at or datetime.now(timezone.utc)
         if changed_at.tzinfo is None:
             changed_at = changed_at.replace(tzinfo=timezone.utc)
+
+        if command == MaintenanceLifecycleCommand.START:
+            changed_at = await require_generated_for_start(self._session, activity, user_id, changed_at)
+            training_generated_at = await require_training_for_start(self._session, activity)
+            if training_generated_at is not None:
+                changed_at = max(changed_at, training_generated_at)
 
         if activity.activity_type == "PREVENTIVE":
             if command == MaintenanceLifecycleCommand.START and activity.maintenance_template_id:

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Análisis de Trabajo Seguro</title>
+<style>
+@page {
+    size: letter landscape;
+    margin: 6mm;
+    @top-right { content: "Pág. " counter(page) " de " counter(pages); font: 8px sans-serif; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 10px/1.15 sans-serif; color: #111; }
+table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0; }
+th, td { border: 1px solid #111; padding: 2px 3px; vertical-align: middle; overflow-wrap: anywhere; }
+th { background: #bfbfbf; text-align: left; }
+thead { display: table-header-group; }
+tbody, tr { break-inside: avoid; }
+.center { text-align: center; }
+.appendix { break-before: page; }
+.header { margin-bottom: 5px; }
+.header td { font-weight: bold; }
+.brand { width: 15.5%; text-align: center; }
+.brand img { width: 96%; height: auto; }
+.name { width: 64.5%; font-size: 13px; }
+.meta { width: 20%; height: 15px; }
+.grid { display: grid; grid-template-columns: 40% 1fr; gap: 16px; margin-bottom: 9px; font-size: 8.5px; }
+.grid td, .grid th { height: 14px; }
+.grid th { background: #aaa; }
+.authorization .signing td { height: 28px; }
+.checks { margin-bottom: 6px; font-size: 8.5px; }
+.checks .bar th { height: 11px; padding: 1px 3px; }
+.checks td { height: 11px; padding: 1px 2px; }
+.checks .label { border-block-style: none; }
+.checks tbody tr:last-child .label { border-bottom: 1px solid #111; }
+.checks .mark { text-align: center; }
+.tasks .task-block tr { height: 37px; }
+.front .tasks .task-block tr { height: 34px; }
+.more-signatures .tasks .task-block tr { height: 25px; }
+.tasks th { text-align: center; }
+.tasks td { padding: 2px 3px; }
+.tasks .sequence { font-weight: 600; }
+.people { margin-top: -1px; }
+.people th { text-align: center; }
+.people td { height: 21px; }
+.sig { width: 99px; height: 22px; display: block; }
+.people .sig { height: 15px; }
+.note { margin-top: 5px; font-size: 9px; }
+</style>
+</head>
+<body>
+{% macro draw(value) -%}
+<svg class="sig" viewBox="0 0 160 40" xmlns="http://www.w3.org/2000/svg">
+  {% for path in value.paths %}<path d="{{ path }}" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>{% endfor %}
+</svg>
+{%- endmacro %}
+{% macro checks(title, key, rows, groups, extra='') -%}
+<tbody>
+<tr class="bar"><th colspan="16">{{ title }}</th></tr>
+{% for n in range(rows) %}
+<tr>
+{% for group in range(8) %}
+{% set index = groups[group][n] if group < groups | length and n < groups[group] | length else none %}
+{% set item = options[key][index] if index is not none else '' %}
+<td class="label">{{ item }}{% if item == 'Otros' and extra %}: {{ extra }}{% endif %}</td>
+<td class="mark">{% if item %}{{ '✓' if item in content[key] else 'X' }}{% endif %}</td>
+{% endfor %}
+</tr>
+{% endfor %}
+</tbody>
+{%- endmacro %}
+{% set offset = namespace(number=0) %}
+{% for rows in pages %}
+<section class="{{ 'front' if loop.first else 'appendix' }}{% if loop.last and participants | length > 5 %} more-signatures{% endif %}">
+{% if loop.first %}
+<table class="header">
+  <tr>
+    <td class="brand" rowspan="3"><img src="{{ logo }}" alt="HITACHI"></td>
+    <td class="center name" rowspan="3">ANÁLISIS DE TRABAJO SEGURO (A.T.S)</td>
+    <td class="meta">Código: ML2-AST-SSO-0069.1-FR</td>
+  </tr>
+  <tr><td class="meta">Versión: 06</td></tr>
+  <tr><td class="meta">Fecha de aprob.: 12/02/2024</td></tr>
+</table>
+<div class="grid">
+  <table>
+    <colgroup><col style="width: 35%"><col></colgroup>
+    <tbody>
+    <tr><th>TAREA</th><td>{{ content.task }}</td></tr>
+    <tr><th>LUGAR / NIVEL</th><td>{{ content.location }}</td></tr>
+    <tr><th>FECHA</th><td>{{ date }}</td></tr>
+    <tr><th>HORA DE INICIO DE TRABAJO</th><td>{{ start_time }}</td></tr>
+    </tbody>
+  </table>
+  <table class="authorization">
+    <colgroup><col style="width: 19%"><col style="width: 44%"><col style="width: 23%"><col style="width: 14%"></colgroup>
+    <tbody>
+    <tr><th>AUTORIZACIÓN</th><th class="center">NOMBRE</th><th class="center">FIRMA</th><th class="center">HORA DE FIRMA</th></tr>
+    <tr class="signing"><td>SUPERV./ING. A CARGO</td><td>{{ supervisor.name }}</td><td>{{ draw(supervisor) }}</td><td class="center">{{ supervisor.time }}</td></tr>
+    <tr><td>JEFE DE GRUPO</td><td></td><td></td><td></td></tr>
+    <tr><td>SSOMA</td><td></td><td></td><td></td></tr>
+    </tbody>
+  </table>
+</div>
+<table class="checks">
+<colgroup>{% for width in [13.5, 12, 11, 11, 11, 11, 11, 5.5] %}<col style="width: {{ width }}%"><col style="width: 1.75%">{% endfor %}</colgroup>
+{{ checks('Requisitos para ejecución de los trabajos y/o actividad según aplique: aplica: ✓ / no aplica: X', 'requirements', 1, [[0],[1],[2],[3],[4],[5]]) }}
+{{ checks('Equipo de Protección Personal', 'ppe', 5, [[0,1,2,3,4],[5,6,7,8,9],[10]], content.other_ppe) }}
+{{ checks('Equipo de Protección Colectiva', 'collective', 2, [[0,1],[2,3],[4]], content.other_collective) }}
+</table>
+{% endif %}
+<table class="tasks">
+<colgroup><col style="width: 2.5%"><col style="width: 26.3%"><col style="width: 13%"><col style="width: 13%"><col style="width: 13%"><col style="width: 32.2%"></colgroup>
+{% if loop.first %}
+<thead><tr><th>N°</th><th>Secuencia de tareas</th><th>Peligros</th><th>Riesgos</th><th>Consecuencias</th><th>Medidas de control</th></tr></thead>
+{% endif %}
+{% for task in rows %}
+{% set offset.number = offset.number + 1 %}
+<tbody class="task-block">
+{% for slot in range(hazard_slots) %}
+{% set entry = task.hazards[slot] if task and slot < task.hazards | length else none %}
+<tr>
+  {% if loop.first %}
+  <td class="center" rowspan="{{ hazard_slots }}">{{ offset.number }}</td>
+  <td class="sequence" rowspan="{{ hazard_slots }}">{{ task.task if task else '' }}</td>
+  {% endif %}
+  <td>{{ entry.hazard if entry else '' }}</td>
+  <td>{{ entry.risk if entry else '' }}</td>
+  <td>{{ entry.consequence if entry else '' }}</td>
+  <td>{{ entry.control if entry else '' }}</td>
+</tr>
+{% endfor %}
+</tbody>
+{% endfor %}
+</table>
+{% if loop.last %}
+<table class="people">
+<colgroup><col style="width: 41.8%"><col style="width: 26%"><col style="width: 32.2%"></colgroup>
+<thead><tr><th>Nombre Completo</th><th>Cargo</th><th>Firma</th></tr></thead>
+{% for person in participants %}
+<tbody><tr><td>{{ person.name }}</td><td>{{ person.role }}</td><td>{{ draw(person) }}</td></tr></tbody>
+{% endfor %}
+{% for unused in range(5 - participants | length) %}
+<tbody><tr><td></td><td></td><td></td></tr></tbody>
+{% endfor %}
+</table>
+<div class="note"><strong>Nota:</strong><br>
+- Ninguna actividad debe iniciar sin la autorización de la supervisión o ingeniero a cargo.<br>
+- El permiso del ATS tiene una validez de 8 horas, para horario extendido debe realizarse otro ATS.
+</div>
+{% endif %}
+</section>
+{% endfor %}
+</body>
+</html>

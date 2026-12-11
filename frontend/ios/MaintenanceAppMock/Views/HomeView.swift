@@ -121,6 +121,15 @@ struct HomeView: View {
         }
         .background(MaintenanceScreenBackground())
         .navigationTitle("Inicio")
+        .toolbar {
+            if session.canEdit(.preventive) {
+                NavigationLink {
+                    ActivityNotificationsView()
+                } label: {
+                    Label("Notificar actividades", systemImage: "envelope")
+                }
+            }
+        }
         .refreshable { await loadDashboard() }
         .task { await loadDashboard() }
     }

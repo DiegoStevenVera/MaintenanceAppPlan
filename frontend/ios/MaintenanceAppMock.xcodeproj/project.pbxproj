@@ -15,10 +15,18 @@
 		AA0000000000000000000007 /* Views/ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000007 /* Views/ProfileView.swift */; };
 		AA0000000000000000000008 /* Views/Preventive/PreventiveListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000008 /* Views/Preventive/PreventiveListView.swift */; };
 		AA0000000000000000000009 /* Views/Preventive/PreventiveDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000009 /* Views/Preventive/PreventiveDetailView.swift */; };
+		AA0000000000000000000A75 /* Views/Preventive/PreventiveATSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000A75 /* Views/Preventive/PreventiveATSView.swift */; };
+		AA0000000000000000000A79 /* Views/Preventive/PreventiveTrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000A79 /* Views/Preventive/PreventiveTrainingView.swift */; };
 		AA0000000000000000000010 /* Views/Preventive/PreventiveReportFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000010 /* Views/Preventive/PreventiveReportFormView.swift */; };
 		AA0000000000000000000011 /* Views/Preventive/PDFPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000011 /* Views/Preventive/PDFPreviewView.swift */; };
 		AA0000000000000000000012 /* Views/Corrective/CorrectiveListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000012 /* Views/Corrective/CorrectiveListView.swift */; };
 		AC0000000000000000000035 /* CorrectiveSolutionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000035 /* CorrectiveSolutionsView.swift */; };
+		AC0000000000000000000036 /* ActivityNotificationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000036 /* ActivityNotificationsView.swift */; };
+		AC0000000000000000000037 /* ActivityNotificationRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000037 /* ActivityNotificationRow.swift */; };
+		AC0000000000000000000038 /* PCONCalendarSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000038 /* PCONCalendarSupport.swift */; };
+		AC0000000000000000000039 /* LocalChatState.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000039 /* LocalChatState.swift */; };
+		AC0000000000000000000040 /* LocalChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000040 /* LocalChatView.swift */; };
+		AC0000000000000000000041 /* ChatMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000041 /* ChatMarkdown.swift */; };
 		AA0000000000000000000013 /* Views/Corrective/CorrectiveDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000013 /* Views/Corrective/CorrectiveDetailView.swift */; };
 		AA0000000000000000000014 /* Views/Corrective/CorrectiveReportFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000014 /* Views/Corrective/CorrectiveReportFormView.swift */; };
 		AA0000000000000000000015 /* Views/Corrective/CorrectivePDFPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000015 /* Views/Corrective/CorrectivePDFPreviewView.swift */; };
@@ -47,10 +55,18 @@
 		BB0000000000000000000007 /* Views/ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/ProfileView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000008 /* Views/Preventive/PreventiveListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PreventiveListView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000009 /* Views/Preventive/PreventiveDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PreventiveDetailView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000A75 /* Views/Preventive/PreventiveATSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PreventiveATSView.swift; sourceTree = "<group>"; };
+		BB0000000000000000000A79 /* Views/Preventive/PreventiveTrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PreventiveTrainingView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000010 /* Views/Preventive/PreventiveReportFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PreventiveReportFormView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000011 /* Views/Preventive/PDFPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/PDFPreviewView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000012 /* Views/Corrective/CorrectiveListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Corrective/CorrectiveListView.swift; sourceTree = "<group>"; };
 		BC0000000000000000000035 /* CorrectiveSolutionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Corrective/CorrectiveSolutionsView.swift; sourceTree = "<group>"; };
+		BC0000000000000000000036 /* ActivityNotificationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Preventive/ActivityNotificationsView.swift; sourceTree = "<group>"; };
+		BC0000000000000000000037 /* ActivityNotificationRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ActivityNotificationRow.swift; sourceTree = "<group>"; };
+		BC0000000000000000000038 /* PCONCalendarSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/PCONCalendarSupport.swift; sourceTree = "<group>"; };
+		BC0000000000000000000039 /* LocalChatState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/LocalChatState.swift; sourceTree = "<group>"; };
+		BC0000000000000000000040 /* LocalChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/LocalChatView.swift; sourceTree = "<group>"; };
+		BC0000000000000000000041 /* ChatMarkdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models/ChatMarkdown.swift; sourceTree = "<group>"; };
 		BB0000000000000000000013 /* Views/Corrective/CorrectiveDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Corrective/CorrectiveDetailView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000014 /* Views/Corrective/CorrectiveReportFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Corrective/CorrectiveReportFormView.swift; sourceTree = "<group>"; };
 		BB0000000000000000000015 /* Views/Corrective/CorrectivePDFPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views/Corrective/CorrectivePDFPreviewView.swift; sourceTree = "<group>"; };
@@ -102,10 +118,18 @@
 				BB0000000000000000000007 /* Views/ProfileView.swift */,
 				BB0000000000000000000008 /* Views/Preventive/PreventiveListView.swift */,
 				BB0000000000000000000009 /* Views/Preventive/PreventiveDetailView.swift */,
+				BB0000000000000000000A75 /* Views/Preventive/PreventiveATSView.swift */,
+				BB0000000000000000000A79 /* Views/Preventive/PreventiveTrainingView.swift */,
 				BB0000000000000000000010 /* Views/Preventive/PreventiveReportFormView.swift */,
 				BB0000000000000000000011 /* Views/Preventive/PDFPreviewView.swift */,
 				BB0000000000000000000012 /* Views/Corrective/CorrectiveListView.swift */,
 				BC0000000000000000000035 /* CorrectiveSolutionsView.swift */,
+				BC0000000000000000000036 /* ActivityNotificationsView.swift */,
+				BC0000000000000000000037 /* ActivityNotificationRow.swift */,
+				BC0000000000000000000038 /* PCONCalendarSupport.swift */,
+				BC0000000000000000000039 /* LocalChatState.swift */,
+				BC0000000000000000000040 /* LocalChatView.swift */,
+				BC0000000000000000000041 /* ChatMarkdown.swift */,
 				BB0000000000000000000013 /* Views/Corrective/CorrectiveDetailView.swift */,
 				BB0000000000000000000014 /* Views/Corrective/CorrectiveReportFormView.swift */,
 				BB0000000000000000000015 /* Views/Corrective/CorrectivePDFPreviewView.swift */,
@@ -213,10 +237,18 @@
 				AA0000000000000000000007 /* Views/ProfileView.swift in Sources */,
 				AA0000000000000000000008 /* Views/Preventive/PreventiveListView.swift in Sources */,
 				AA0000000000000000000009 /* Views/Preventive/PreventiveDetailView.swift in Sources */,
+				AA0000000000000000000A75 /* Views/Preventive/PreventiveATSView.swift in Sources */,
+				AA0000000000000000000A79 /* Views/Preventive/PreventiveTrainingView.swift in Sources */,
 				AA0000000000000000000010 /* Views/Preventive/PreventiveReportFormView.swift in Sources */,
 				AA0000000000000000000011 /* Views/Preventive/PDFPreviewView.swift in Sources */,
 				AA0000000000000000000012 /* Views/Corrective/CorrectiveListView.swift in Sources */,
 				AC0000000000000000000035 /* CorrectiveSolutionsView.swift in Sources */,
+				AC0000000000000000000036 /* ActivityNotificationsView.swift in Sources */,
+				AC0000000000000000000037 /* ActivityNotificationRow.swift in Sources */,
+				AC0000000000000000000038 /* PCONCalendarSupport.swift in Sources */,
+				AC0000000000000000000039 /* LocalChatState.swift in Sources */,
+				AC0000000000000000000040 /* LocalChatView.swift in Sources */,
+				AC0000000000000000000041 /* ChatMarkdown.swift in Sources */,
 				AA0000000000000000000013 /* Views/Corrective/CorrectiveDetailView.swift in Sources */,
 				AA0000000000000000000014 /* Views/Corrective/CorrectiveReportFormView.swift in Sources */,
 				F173341E30A66C280044D910 /* ATSLineView.swift in Sources */,

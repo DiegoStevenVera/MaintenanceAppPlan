@@ -925,7 +925,7 @@ struct PreventiveReportFormView: View {
     }
 
     private var participantsPanel: some View {
-        ReportParticipantsPanel(participants: $participants) { participantID in
+        ReportParticipantsPanel(participants: $participants, keepsSelectedInPicker: true) { participantID in
             signingParticipantID = participantID
         }
     }

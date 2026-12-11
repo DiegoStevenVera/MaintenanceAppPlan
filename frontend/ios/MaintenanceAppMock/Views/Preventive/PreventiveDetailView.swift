@@ -52,6 +52,10 @@ struct PreventiveDetailView: View {
     @State private var previousReportPages: [Int: [APIPreventiveHistoryReport]] = [:]
     @State private var previousReportsResolvedTotal: Int?
     @State private var selectedSection = PreventiveDetailSection.general
+    @State private var isShowingATS = false
+    @State private var isShowingTraining = false
+    @State private var hasTrainingPDF = false
+    @State private var hasStartedATS = false
 
     private let previousReportsPageSize = 10
 
@@ -116,6 +120,28 @@ struct PreventiveDetailView: View {
         .background(MaintenanceScreenBackground())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $isShowingATS, onDismiss: {
+            Task { await refreshATSAvailability() }
+        }) {
+            PreventiveATSView(activityID: activityID)
+        }
+        .sheet(isPresented: $isShowingTraining, onDismiss: {
+            Task { await refreshTrainingAvailability() }
+        }) {
+            PreventiveTrainingView(activityID: activityID)
+        }
+        .task(id: displayedDetail?.status) { await refreshATSAvailability() }
+        .task(id: displayedDetail?.status) { await refreshTrainingAvailability() }
+        .toolbar {
+            if session.canEdit(.preventive), let detail = displayedDetail,
+               ["COMPLETED", "CLOSED"].contains(detail.status) {
+                NavigationLink {
+                    ActivityNotificationsView(initialActivityID: activityID, finishedAt: detail.actualEndAt)
+                } label: {
+                    Label("Notificar actividad", systemImage: "envelope")
+                }
+            }
+        }
         .task {
             if let downloadedDetail {
                 activityStore.cacheDetail(downloadedDetail)
@@ -151,19 +177,21 @@ struct PreventiveDetailView: View {
 
     private func detailHeader(_ detail: APIActivityDetail) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: AppSpacing.xl) {
+            HStack(alignment: .top, spacing: AppSpacing.md) {
                 maintenanceIdentity(detail)
-                    .layoutPriority(1)
-                Spacer(minLength: AppSpacing.lg)
+                    .frame(minWidth: 210, idealWidth: 210, maxWidth: .infinity, alignment: .leading)
                 detailActions(detail)
-                    .fixedSize(horizontal: true, vertical: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
             VStack(alignment: .leading, spacing: AppSpacing.md) {
                 maintenanceIdentity(detail)
-                detailActions(detail)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+                ViewThatFits(in: .horizontal) {
+                    detailActions(detail)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    ScrollView(.horizontal) { detailActions(detail) }
+                        .scrollIndicators(.hidden)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -184,7 +212,28 @@ struct PreventiveDetailView: View {
     }
 
     private func detailActions(_ detail: APIActivityDetail) -> some View {
-        HStack(spacing: AppSpacing.sm) {
+        let canPrepare = detail.status == "SCHEDULED" && session.canEdit(.preventive)
+        let atsAvailable = hasStartedATS || canPrepare
+        let trainingAvailable = hasTrainingPDF || canPrepare
+
+        return HStack(spacing: AppSpacing.sm) {
+            if atsAvailable || trainingAvailable {
+                Menu {
+                    Button("Reporte A.T.S", systemImage: "checkmark.shield") {
+                        isShowingATS = true
+                    }
+                    .disabled(!atsAvailable)
+                    Button("Reporte de Charla", systemImage: "person.2") {
+                        isShowingTraining = true
+                    }
+                    .disabled(!trainingAvailable)
+                } label: {
+                    Text("Documentos previos")
+                        .lineLimit(1)
+                }
+                .buttonStyle(CompactActionButtonStyle())
+                .disabled(!offlineStore.isNetworkAvailable)
+            }
             reportActions(detail, isCompact: true)
             lifecycleActions(detail, presentation: .compact)
         }
@@ -720,6 +769,32 @@ struct PreventiveDetailView: View {
                 onPerform: { command, reason in
                     Task {
                         if offlineStore.isNetworkAvailable {
+                            if command == .start {
+                                do {
+                                    let state = try await session.withValidAccessToken {
+                                        try await PreventiveATSService(id: activityID).load($0)
+                                    }
+                                    if state.required {
+                                        isShowingATS = true
+                                        return
+                                    }
+                                } catch {
+                                    isShowingATS = true
+                                    return
+                                }
+                                do {
+                                    let training = try await session.withValidAccessToken {
+                                        try await TrainingRecordService(id: activityID).load($0)
+                                    }
+                                    if training.required && training.document == nil {
+                                        isShowingTraining = true
+                                        return
+                                    }
+                                } catch {
+                                    isShowingTraining = true
+                                    return
+                                }
+                            }
                             await activityStore.performLifecycle(
                                 id: activityID, command: command, reason: reason, session: session
                             )
@@ -738,6 +813,26 @@ struct PreventiveDetailView: View {
                 },
                 presentation: presentation
             )
+        }
+    }
+
+    @MainActor
+    private func refreshTrainingAvailability() async {
+        guard offlineStore.isNetworkAvailable, displayedDetail != nil else { return }
+        if let state = try? await session.withValidAccessToken({ token in
+            try await TrainingRecordService(id: activityID).load(token)
+        }) {
+            hasTrainingPDF = state.document != nil
+        }
+    }
+
+    @MainActor
+    private func refreshATSAvailability() async {
+        guard offlineStore.isNetworkAvailable, let detail = displayedDetail, detail.status != "SCHEDULED" else { return }
+        if let state = try? await session.withValidAccessToken({ token in
+            try await PreventiveATSService(id: activityID).load(token)
+        }) {
+            hasStartedATS = state.startedAt != nil
         }
     }
 

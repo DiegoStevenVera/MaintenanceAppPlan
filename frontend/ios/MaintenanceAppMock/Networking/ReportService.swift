@@ -593,7 +593,7 @@ extension APIReportEvidenceWrite {
 
 struct APIGeneratedReport: Decodable {
     let id: String
-    let reportVersionID: String
+    let reportVersionID: String?
     let fileName: String
     let fileFormat: String
     let fileSizeBytes: Int?
@@ -618,7 +618,7 @@ struct APIReportDocumentPackageItem: Decodable, Identifiable {
     let documentStatus: String
     let generatedReport: APIGeneratedReport?
 
-    var id: String { versionID }
+    var id: String { "\(reportKind):\(versionID)" }
 
     enum CodingKeys: String, CodingKey {
         case versionID = "version_id"
@@ -632,6 +632,12 @@ struct APIReportDocumentPackageItem: Decodable, Identifiable {
 struct APIReportDocumentPackage: Decodable {
     let activityID: String
     let documents: [APIReportDocumentPackageItem]
+
+    var generatedPreventiveReport: APIReportDocumentPackageItem? {
+        documents.first {
+            ["PREVENTIVE", "PREVENTIVE_MAIN"].contains($0.reportKind) && $0.generatedReport != nil
+        }
+    }
 
     var isGenerated: Bool {
         !documents.isEmpty && documents.allSatisfy { $0.generatedReport != nil }
@@ -907,6 +913,21 @@ struct ReportAPIService {
             "/api/v1/report-versions/\(versionID)/pdf",
             bearerToken: accessToken
         )
+    }
+
+    func downloadPackagePDF(
+        _ document: APIReportDocumentPackageItem, accessToken: String
+    ) async throws -> Data {
+        if document.reportKind == "SAFETY_ANALYSIS" {
+            return try await client.getData(
+                "/api/v1/maintenance-activities/\(document.versionID)/safety-analysis/pdf",
+                bearerToken: accessToken
+            )
+        }
+        if document.reportKind == "TRAINING_RECORD" {
+            return try await TrainingRecordService(id: document.versionID).download(accessToken)
+        }
+        return try await downloadPDF(versionID: document.versionID, accessToken: accessToken)
     }
 }
 

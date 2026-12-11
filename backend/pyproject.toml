@@ -8,7 +8,9 @@ version = "0.1.0"
 description = "Local-first FastAPI backend for MaintenanceApp v1."
 requires-python = ">=3.12"
 dependencies = [
+    "anyio>=4",
     "fastapi>=0.115",
+    "httpx>=0.27",
     "pydantic>=2.7",
     "pydantic-settings>=2.3",
     "sqlalchemy[asyncio]>=2.0",
@@ -25,7 +27,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "httpx>=0.27",
     "pytest>=8.2",
     "ruff>=0.5",
 ]
@@ -34,7 +35,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-"modules.maintenance_execution" = ["infrastructure/pdf_templates/*.html"]
+"modules.maintenance_execution" = ["infrastructure/pdf_templates/*.html", "infrastructure/pdf_templates/*.jpg", "infrastructure/pdf_templates/*.png"]
 
 [tool.ruff]
 line-length = 100

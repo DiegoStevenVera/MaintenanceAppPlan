@@ -243,6 +243,7 @@ def test_pdf_signature_is_scaled_into_the_complete_canvas() -> None:
 
 
 def test_document_package_generates_only_missing_pdf(monkeypatch) -> None:
+    activity_id = "e6163ab7-9dee-402f-ac69-1d54a6e5484c"
     generated = GeneratedReportDTO(
         id="generated-preventive",
         report_version_id="preventive-version",
@@ -252,7 +253,7 @@ def test_document_package_generates_only_missing_pdf(monkeypatch) -> None:
         download_path="/preventive.pdf",
     )
     initial = ReportDocumentPackageDTO(
-        activity_id="activity",
+        activity_id=activity_id,
         documents=[
             ReportDocumentPackageItemDTO(
                 version_id="preventive-version",
@@ -266,6 +267,13 @@ def test_document_package_generates_only_missing_pdf(monkeypatch) -> None:
                 report_kind="CALIBRATION",
                 display_name="Reporte de calibración",
                 document_status="FINALIZED",
+            ),
+            ReportDocumentPackageItemDTO(
+                version_id=activity_id,
+                report_kind="SAFETY_ANALYSIS",
+                display_name="ATS",
+                document_status="FINALIZED",
+                generated_report=generated.model_copy(update={"id":activity_id, "report_version_id":None}),
             ),
         ],
     )
@@ -300,9 +308,11 @@ def test_document_package_generates_only_missing_pdf(monkeypatch) -> None:
         "CalibrationPDFService",
         lambda _session: calibration_service,
     )
+    safety_service = type("Safety", (), {"activity": AsyncMock(), "generate": AsyncMock()})()
+    monkeypatch.setattr(package_module, "SafetyAnalysisService", lambda _session: safety_service)
 
     result = asyncio.run(
-        service.generate(activity_id="activity", user_id="user")
+        service.generate(activity_id=activity_id, user_id="user")
     )
 
     preventive_service.generate.assert_not_awaited()
@@ -311,3 +321,4 @@ def test_document_package_generates_only_missing_pdf(monkeypatch) -> None:
         user_id="user",
     )
     assert result.documents[1].generated_report is not None
+    safety_service.generate.assert_not_awaited()

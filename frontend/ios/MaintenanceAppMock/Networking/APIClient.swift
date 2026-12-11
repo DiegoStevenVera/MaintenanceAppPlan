@@ -202,6 +202,47 @@ struct APIClient {
         try validate(response: response, data: data)
     }
 
+    func streamLocalChat(
+        _ input: LocalChatRequest,
+        bearerToken: String,
+        onEvent: @MainActor (LocalChatEvent) -> Void
+    ) async throws {
+        guard let baseURL = URL(string: baseURLString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = baseURL.scheme, ["http", "https"].contains(scheme), baseURL.host != nil else {
+            throw APIError.invalidBaseURL
+        }
+        var request = URLRequest(url: endpointURL(baseURL: baseURL, path: "api/v1/chat/stream"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 65
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        applyAuthorization(bearerToken, to: &request)
+        request.httpBody = try JSONEncoder().encode(input)
+
+        try Task.checkCancellation()
+        let (bytes, response) = try await session.bytes(for: request)
+        defer { bytes.task.cancel() }
+        guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
+        switch http.statusCode {
+        case 200: break
+        case 401: throw APIError.unauthorized
+        case 403: throw APIError.serverError("Tu perfil no tiene acceso a la colección documental.")
+        case 429: throw APIError.serverError("El asistente está atendiendo otra consulta. Reintenta en unos segundos.")
+        case 503, 404: throw APIError.serverError("El chat local no está disponible en este entorno.")
+        case 422: throw APIError.serverError("La consulta no cabe en el contexto. Acorta el mensaje o inicia un chat nuevo.")
+        default: throw APIError.serverError("No se pudo iniciar la consulta. Reintenta.")
+        }
+        guard http.mimeType == "application/x-ndjson" else { throw APIError.invalidResponse }
+        let decoder = JSONDecoder()
+        for try await line in bytes.lines where !line.isEmpty {
+            try Task.checkCancellation()
+            let event = try decoder.decode(LocalChatEvent.self, from: Data(line.utf8))
+            await onEvent(event)
+            if event.type != .delta { return }
+        }
+        throw APIError.serverError("La respuesta se interrumpió antes de terminar.")
+    }
+
     private func endpointURL(baseURL: URL, path: String) -> URL {
         path
             .split(separator: "/")

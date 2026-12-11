@@ -564,7 +564,8 @@ struct PDFPreviewView: View {
                     Task {
                         await loadPDF(
                             versionID: document.versionID,
-                            fileName: generatedReport.fileName
+                            fileName: generatedReport.fileName,
+                            packageDocument: document
                         )
                     }
                 }
@@ -626,7 +627,8 @@ struct PDFPreviewView: View {
                         Task {
                             await loadPDF(
                                 versionID: document.versionID,
-                                fileName: generatedReport.fileName
+                                fileName: generatedReport.fileName,
+                                packageDocument: document
                             )
                         }
                     } label: {
@@ -1411,6 +1413,13 @@ struct PDFPreviewView: View {
                 statusMessage = count == 1
                     ? "El PDF quedó listo."
                     : "Los \(count) PDF del mantenimiento quedaron listos."
+                if let document = generatedPackage.generatedPreventiveReport {
+                    await loadPDF(
+                        versionID: document.versionID,
+                        fileName: document.generatedReport?.fileName,
+                        packageDocument: document
+                    )
+                }
             } else {
                 _ = try await session.withValidAccessToken { token in
                     try await reportService.generatePDF(versionID: versionID, accessToken: token)
@@ -1426,13 +1435,17 @@ struct PDFPreviewView: View {
     @MainActor
     private func loadPDF(
         versionID requestedVersionID: String? = nil,
-        fileName requestedFileName: String? = nil
+        fileName requestedFileName: String? = nil,
+        packageDocument: APIReportDocumentPackageItem? = nil
     ) async {
         errorMessage = nil
         do {
             let resolvedVersionID = requestedVersionID ?? versionID
             let data = try await session.withValidAccessToken { token in
-                try await reportService.downloadPDF(
+                if let packageDocument {
+                    return try await reportService.downloadPackagePDF(packageDocument, accessToken: token)
+                }
+                return try await reportService.downloadPDF(
                     versionID: resolvedVersionID,
                     accessToken: token
                 )
@@ -1473,8 +1486,8 @@ struct PDFPreviewView: View {
                     var downloaded: [ReportEmailAttachment] = []
                     for document in documentPackage.documents {
                         guard let generatedReport = document.generatedReport else { continue }
-                        let data = try await reportService.downloadPDF(
-                            versionID: document.versionID,
+                        let data = try await reportService.downloadPackagePDF(
+                            document,
                             accessToken: token
                         )
                         downloaded.append(
@@ -1645,15 +1658,16 @@ private struct PresentedPDF: Identifiable {
     let data: Data
 }
 
-private struct ReportEmailDraft: Identifiable {
+struct ReportEmailDraft: Identifiable {
     let id = UUID()
     let recipient: String
     let subject: String
     let body: String
     let attachments: [ReportEmailAttachment]
+    var isHTML: Bool = false
 }
 
-private struct ReportEmailAttachment {
+struct ReportEmailAttachment {
     let data: Data
     let fileName: String
 }
@@ -1684,7 +1698,7 @@ private struct ReportEmailShareSheet: UIViewControllerRepresentable {
     ) {}
 }
 
-private struct ReportMailComposer: UIViewControllerRepresentable {
+struct ReportMailComposer: UIViewControllerRepresentable {
     @Environment(\.dismiss) private var dismiss
     let draft: ReportEmailDraft
     let onCompletion: (Result<MFMailComposeResult, Error>) -> Void
@@ -1698,7 +1712,7 @@ private struct ReportMailComposer: UIViewControllerRepresentable {
         composer.mailComposeDelegate = context.coordinator
         composer.setToRecipients([draft.recipient])
         composer.setSubject(draft.subject)
-        composer.setMessageBody(draft.body, isHTML: false)
+        composer.setMessageBody(draft.body, isHTML: draft.isHTML)
         for attachment in draft.attachments {
             composer.addAttachmentData(
                 attachment.data,

@@ -29,6 +29,8 @@ from modules.maintenance_execution.infrastructure.pdf_service import (
     PreventivePDFService,
 )
 from modules.maintenance_execution.infrastructure.seed_repository import maintenance_repository
+from modules.maintenance_execution.interfaces.safety_analysis_router import router as safety_analysis_router
+from modules.maintenance_execution.interfaces.training_record_router import router as training_record_router
 from modules.maintenance_execution.interfaces.schemas import (
     CorrectiveEventDTO,
     CorrectiveTargetDTO,
@@ -55,6 +57,8 @@ from modules.maintenance_execution.interfaces.schemas import (
 from shared_kernel.schemas import MaintenanceStatus, Page, UserRole
 
 router = APIRouter(tags=["maintenance"], dependencies=[Depends(get_current_user)])
+router.include_router(safety_analysis_router)
+router.include_router(training_record_router)
 
 operational_roles = require_roles(
     UserRole.MAINTENANCE_ENGINEER,

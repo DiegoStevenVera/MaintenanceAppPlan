@@ -73,6 +73,48 @@ class MaintenanceActivityRecord(OperationalRecordMixin, Base):
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class MaintenanceATSTemplateRecord(Base):
+    __tablename__ = "maintenance_ats_templates"
+
+    maintenance_template_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("maintenance_templates.id"), primary_key=True
+    )
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    content: Mapped[dict] = mapped_column(JSONB)
+
+
+class MaintenanceATSRecord(Base):
+    __tablename__ = "maintenance_ats"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("maintenance_activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    template_revision: Mapped[int | None] = mapped_column(Integer)
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    content: Mapped[dict] = mapped_column(JSONB)
+    signatures: Mapped[dict] = mapped_column(JSONB, default=dict)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    frozen_html: Mapped[str | None] = mapped_column(Text)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MaintenanceTrainingRecord(Base):
+    __tablename__ = "maintenance_training_records"
+
+    activity_id: Mapped[UUID] = mapped_column(
+        Uuid, ForeignKey("maintenance_activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    trainer_id: Mapped[str] = mapped_column(String(80), ForeignKey("users.id"))
+    trainer_name: Mapped[str] = mapped_column(Text)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    content: Mapped[dict] = mapped_column(JSONB)
+    signatures: Mapped[dict] = mapped_column(JSONB, default=dict)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class MaintenanceActivityAssetRecord(OperationalRecordMixin, Base):
     __tablename__ = "maintenance_activity_assets"
     __table_args__ = (

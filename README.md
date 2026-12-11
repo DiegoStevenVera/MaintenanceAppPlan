@@ -59,6 +59,10 @@ code, and engineering documentation are in English.
 - Calibration report support for track-circuit/CBDAC maintenance.
 - PDF generation, PDFKit preview, document selection when more than one report exists, and email
   composition through the native iOS mail interface.
+- Daily activity notifications from Inicio, Preventivos and completed preventive details:
+  fixed conformity and shift-summary templates, selectable completed jobs, editable email-only
+  details, HTML table preview and native Mail addressed to the signed-in user. See
+  [notification workflow and prerequisites](docs/activity-notifications.md).
 
 ### Correctivos
 
@@ -81,8 +85,9 @@ code, and engineering documentation are in English.
 - Assignment of month-only activities to a specific day, with activity search and subsystem,
   category, and location filters.
 - Day confirmation and tentative-date management.
-- Weekly planning with 24-hour scheduling, filters, indicators, conflict handling, pending monthly
-  activities, and pagination.
+- Unified Calendario with Mes/Semana switching, shared subsystem/category/location filters,
+  the existing day panel and actions, and a Monday–Sunday 24-hour weekly grid. The independent
+  weekly planning screen is removed; saved programming and history remain intact.
 - Planning sessions and change history.
 
 ### Equipos

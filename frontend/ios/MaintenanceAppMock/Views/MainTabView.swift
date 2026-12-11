@@ -4,6 +4,7 @@ struct MainTabView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var activityStore: MaintenanceActivityStore
     @EnvironmentObject private var offlineStore: OfflineReportStore
+    @State private var localChat = LocalChatState()
 
     var body: some View {
         TabView {
@@ -58,6 +59,14 @@ struct MainTabView: View {
                 }
                 .tabItem {
                     Label("Equipos", systemImage: "square.stack.3d.up")
+                }
+            }
+            if session.isAuthenticated {
+                NavigationStack {
+                    LocalChatView(chat: localChat)
+                }
+                .tabItem {
+                    Label("Chatbot", systemImage: "bubble.left.and.bubble.right")
                 }
             }
 /**

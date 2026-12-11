@@ -846,6 +846,13 @@ struct PreventiveListView: View {
         .background(MaintenanceScreenBackground())
         .navigationTitle("Preventivos")
         .toolbar {
+            if session.canEdit(.preventive) {
+                NavigationLink {
+                    ActivityNotificationsView()
+                } label: {
+                    Label("Notificar actividades", systemImage: "envelope")
+                }
+            }
             Button {
                 isSelectingOfflineWork.toggle()
                 if !isSelectingOfflineWork { selectedOfflineIDs = [] }

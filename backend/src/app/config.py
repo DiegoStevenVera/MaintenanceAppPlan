@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
+from uuid import UUID
 
+from pydantic import AnyHttpUrl, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,8 @@ def _environment_file() -> Path:
 class Settings(BaseSettings):
     app_name: str = "MaintenanceApp API"
     environment: str = "local"
+    preventive_ats_required: bool = False
+    preventive_training_required: bool = True
     api_v1_prefix: str = "/api/v1"
     backend_cors_origins: str = ""
     repository_backend: str = "seed"
@@ -39,6 +43,20 @@ class Settings(BaseSettings):
     report_logo_path: str = "assets/Hitachi-Logo-v2.png"
     calibration_report_file_prefix: str = "Report_Calibration"
     ats_line_data_path: str = "data/ats_line/dc_sys_source.sqlite3"
+    ollama_base_url: AnyHttpUrl | None = None
+    ollama_chat_model: str = "gemma4:12b-it-q4_K_M"
+    ollama_chat_concurrency: int = Field(default=1, ge=1, le=8)
+    ollama_chat_max_output_tokens: int = Field(default=1536, ge=256, le=4096)
+    ollama_chat_timeout_seconds: int = Field(default=120, ge=5, le=600)
+    chat_knowledge_path: Path = BACKEND_ROOT / "storage/chat-knowledge"
+    chat_system_prompt_path: Path = BACKEND_ROOT / "config/chat/system.md"
+    chat_agent_profile_path: Path = BACKEND_ROOT / "config/chat/agent-profile.md"
+    chat_query_planner_path: Path = BACKEND_ROOT / "config/chat/query-planner.md"
+    chat_knowledge_roles: str = "ADMINISTRATOR"
+    chat_report_area_subsystems: dict[UUID, list[UUID]] = Field(default_factory=dict)
+    chat_embedding_model: str = "qwen3-embedding:4b"
+    chat_retrieval_top_k: int = Field(default=5, ge=1, le=8)
+    chat_retrieval_min_similarity: float = Field(default=0.50, ge=0, le=1)
 
     @property
     def resolved_database_url(self) -> str:

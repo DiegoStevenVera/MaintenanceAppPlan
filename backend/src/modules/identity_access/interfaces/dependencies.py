@@ -48,7 +48,7 @@ async def get_current_user(
             if request.method in {"GET", "HEAD", "OPTIONS"}
             else PermissionLevel.WRITE
         )
-        granted = await _permission_for(session, user.role, module)
+        granted = await permission_for(session, user.role, module)
         if _permission_rank(granted) < _permission_rank(required):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -75,7 +75,19 @@ def require_roles(*allowed_roles: UserRole) -> Callable[..., UserDTO]:
     return dependency
 
 
-async def _permission_for(
+def require_module_read(module: AppModule) -> Callable[..., UserDTO]:
+    async def dependency(
+        user: UserDTO = Depends(get_current_user),
+        session: AsyncSession = Depends(get_session),
+    ) -> UserDTO:
+        if await permission_for(session, user.role, module) == PermissionLevel.NONE:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient module permissions")
+        return user
+
+    return dependency
+
+
+async def permission_for(
     session: AsyncSession,
     role: UserRole,
     module: AppModule,
@@ -106,6 +118,9 @@ def _module_for_path(path: str) -> AppModule | None:
         ("/schedules", AppModule.SCHEDULE),
         ("/tool-admin", AppModule.TOOLS),
         ("/preventive-templates", AppModule.PREVENTIVE),
+        ("/safety-analysis", AppModule.PREVENTIVE),
+        ("/training-record", AppModule.PREVENTIVE),
+        ("/activity-notifications", AppModule.PREVENTIVE),
         ("/corrective-events", AppModule.CORRECTIVE),
         ("/corrective-solutions", AppModule.CORRECTIVE),
     )
