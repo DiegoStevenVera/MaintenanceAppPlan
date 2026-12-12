@@ -9,6 +9,9 @@ The repository contains the SwiftUI client, the FastAPI API, the normalized Post
 the legacy Excel importer, PDF templates, automated tests, and the product and engineering
 documentation.
 
+For a current project handoff, start with [INIT AI](ai/init.md): implemented workflows,
+environment status, migration sources, pending work, and links to the detailed guides.
+
 ## Current Status
 
 The project is an integrated DEV/QA application rather than the original visual mock. The iOS app

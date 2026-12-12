@@ -43,7 +43,7 @@ struct MainTabView: View {
                     Label("PCON", systemImage: "calendar.badge.clock")
                 }
             }
-
+/** TODO: BORRAR
             if session.canView(.atsLine) {
                 NavigationStack {
                     ATSLineView()
@@ -52,7 +52,7 @@ struct MainTabView: View {
                     Label("Línea", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath")
                 }
             }
-
+ */
             if session.canView(.equipment) {
                 NavigationStack {
                     AssetSearchView()
@@ -61,6 +61,7 @@ struct MainTabView: View {
                     Label("Equipos", systemImage: "square.stack.3d.up")
                 }
             }
+/** TODO: BORRAR
             if session.isAuthenticated {
                 NavigationStack {
                     LocalChatView(chat: localChat)
@@ -69,7 +70,8 @@ struct MainTabView: View {
                     Label("Chatbot", systemImage: "bubble.left.and.bubble.right")
                 }
             }
-/**
+ */
+/** TODO: BORRAR
             if session.canView(.schedule) {
                 NavigationStack {
                     TeamScheduleView()
