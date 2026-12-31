@@ -80,7 +80,8 @@ class ExcelStore:
             path = Path(temp.name)
         try:
             book.save(path)
-            with path.open("rb") as file:
+            # Windows FlushFileBuffers requires a writable file handle.
+            with path.open("rb+") as file:
                 os.fsync(file.fileno())
             os.replace(path, self.path)
         finally:

@@ -38,6 +38,7 @@ jobs:
           install: mingw-w64-ucrt-x86_64-pango
       - name: Install Rust and project dependencies
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           rustup default stable-x86_64-pc-windows-msvc
           python -m pip install -r requirements.txt
           npm ci
@@ -46,6 +47,7 @@ jobs:
           POC_WEASYPRINT_DLL_DIR: ${{ steps.msys2.outputs.msys2-location }}/ucrt64/bin
           WEASYPRINT_DLL_DIRECTORIES: ${{ steps.msys2.outputs.msys2-location }}/ucrt64/bin
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           python -m weasyprint --info
           python -m pytest -q service/test_poc.py
           $env:POC_PYTHON = (Get-Command python).Source
@@ -70,6 +72,7 @@ jobs:
           Get-ChildItem $output -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content "$output/SHA256SUMS.txt"
       - name: Validate the portable ZIP and installed application
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $output = 'build/windows-delivery'
           $portableRoot = Join-Path $env:RUNNER_TEMP 'desktop-poc-portable'
           Expand-Archive "$output/MaintenanceApp-Desktop-Portable-x64.zip" -DestinationPath $portableRoot -Force
