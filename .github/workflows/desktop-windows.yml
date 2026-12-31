@@ -68,6 +68,23 @@ jobs:
           Get-ChildItem "$target/bundle/nsis" -Filter '*setup.exe' | Copy-Item -Destination $output
           if (!(Get-ChildItem $output -Filter '*.exe')) { throw 'Windows installer not found' }
           Get-ChildItem $output -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content "$output/SHA256SUMS.txt"
+      - name: Validate the portable ZIP and installed application
+        run: |
+          $output = 'build/windows-delivery'
+          $portableRoot = Join-Path $env:RUNNER_TEMP 'desktop-poc-portable'
+          Expand-Archive "$output/MaintenanceApp-Desktop-Portable-x64.zip" -DestinationPath $portableRoot -Force
+          python service/verify_sidecar.py "$portableRoot/desktop-service.exe"
+          ./service/verify_desktop.ps1 -Executable "$portableRoot/MaintenanceApp-Desktop.exe" -Label portable
+          $installer = Get-ChildItem $output -Filter '*setup.exe' | Select-Object -First 1
+          $installRoot = Join-Path $env:RUNNER_TEMP 'desktop-poc-installed'
+          $installation = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installRoot" -Wait -PassThru
+          if ($installation.ExitCode -ne 0) { throw "NSIS installer failed: $($installation.ExitCode)" }
+          $installed = Get-ChildItem $installRoot -Recurse -Filter 'maintenance-desktop.exe' | Select-Object -First 1
+          if (!$installed) { throw 'Installed executable not found' }
+          $service = Join-Path $installed.DirectoryName 'desktop-service.exe'
+          if (!(Test-Path $service)) { throw 'Installed service not found' }
+          python service/verify_sidecar.py $service
+          ./service/verify_desktop.ps1 -Executable $installed.FullName -Label installed
       - uses: actions/upload-artifact@v4
         with:
           name: maintenanceapp-desktop-windows-x64
