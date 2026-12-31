@@ -73,7 +73,7 @@ function DataConfiguration({active,onApplied,onBack}:{active?:ActiveSettings;onA
         <label className={'source-option '+(form.mode==='shared'?'chosen':'')}><input type="radio" name="source-mode" checked={form.mode==='shared'} onChange={()=>changeMode('shared')} disabled={busy}/><div><b>SharePoint / OneDrive</b><small>Carpeta ya sincronizada en el Explorador</small></div></label>
       </div>
       <label className="setting-label" htmlFor="data-folder">Carpeta de datos</label>
-      <div className="path-row"><input id="data-folder" value={form.folder} placeholder="Selecciona la carpeta de prueba" readOnly={native||form.mode==='local'} onChange={e=>update({folder:e.target.value})} title={form.folder}/>{native&&form.mode==='shared'&&<button className="outline" onClick={choose} disabled={busy}><FolderOpen size={17}/> Seleccionar</button>}{native&&<button className="icon" onClick={openFolder} disabled={!form.folder||busy} title="Abrir carpeta en el Explorador"><FolderOpen size={20}/></button>}</div>
+      <div className="path-row"><input id="data-folder" value={form.folder} placeholder="Selecciona o pega la ruta de la carpeta" readOnly={form.mode==='local'} disabled={busy} onChange={e=>update({folder:e.target.value})} title={form.folder}/>{native&&form.mode==='shared'&&<button className="outline" onClick={choose} disabled={busy}><FolderOpen size={17}/> Seleccionar</button>}{native&&<button className="icon" onClick={openFolder} disabled={!form.folder||busy} title="Abrir carpeta en el Explorador"><FolderOpen size={20}/></button>}</div>
       <label className="setting-label" htmlFor="access-mode">Modo de acceso</label>
       <select id="access-mode" value={form.writable?'writer':'reader'} onChange={e=>update({writable:e.target.value==='writer'})} disabled={busy}><option value="reader">Solo consulta</option><option value="writer">Estación escritora</option></select>
       {form.mode==='shared'&&<div className="status settings-status"><ShieldAlert size={19}/><span>Utiliza una sola estación escritora. La comprobación es local; OneDrive determina la sincronización con SharePoint.</span></div>}
@@ -95,10 +95,10 @@ function App(){
   const [error,setError]=useState('');const [message,setMessage]=useState('');const [pdf,setPdf]=useState<string>();const [conflict,setConflict]=useState(false);
   async function refresh(){
     setError('');
-    try {const snapshot=await (await request('/api/status')).json() as Snapshot;setState(snapshot);return snapshot;}
+    try {const value=await (await request('/api/config')).json() as ActiveSettings;setConfig(value);const snapshot=await (await request('/api/status')).json() as Snapshot;setState(snapshot);return snapshot;}
     catch(e){setError(errorText(e));setState(undefined);}
   }
-  useEffect(()=>{let cancelled=false;(async()=>{let failure:unknown;for(let i=0;i<30;i++){
+  useEffect(()=>{let cancelled=false;(async()=>{let failure:unknown;for(let i=0;i<90;i++){
     try {const value=await (await request('/api/config')).json() as ActiveSettings;if(cancelled)return;setConfig(value);await refresh();return;}
     catch(e){failure=e;await new Promise(r=>setTimeout(r,450));}
   }if(!cancelled)setError(`No se pudo conectar al servicio local: ${errorText(failure)}`);})();return()=>{cancelled=true};},[]);
