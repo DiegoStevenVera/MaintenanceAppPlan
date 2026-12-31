@@ -8,14 +8,19 @@ Por defecto se crea un libro Excel sintético en los datos locales del usuario. 
 No usar documentos reales ni iniciar actividades reales con este prototipo.
 
 Para la prueba SharePoint, una vez autorizada y sincronizada en OneDrive una carpeta de prueba:
-1. Cierra la aplicación antes de cambiar de carpeta.
-2. Desde PowerShell, situado en la carpeta extraída, configura la ruta de la carpeta sincronizada:
-   $env:MAINTENANCE_POC_ROOT = 'C:\ruta\MaintenanceApp-POC'
-   En la única estación escritora: $env:MAINTENANCE_POC_WRITER = '1'
-   En otras estaciones: Remove-Item Env:MAINTENANCE_POC_WRITER -ErrorAction SilentlyContinue
-   Start-Process '.\MaintenanceApp-Desktop.exe'
-3. Espera que OneDrive confirme sincronización completa antes de consultar desde otro equipo.
+1. Abre Configuración de datos y elige SharePoint / OneDrive.
+2. Pulsa Seleccionar y elige esa carpeta local sincronizada (no la URL de SharePoint).
+3. En la única estación escritora elige Estación escritora; en las demás, Solo consulta.
+4. Pulsa Verificar conexión. Si el libro todavía no existe, la estación escritora puede pulsar
+   Crear libro y guardar. Una estación de consulta debe esperar que exista y sincronice.
+5. Pulsa Guardar configuración si ya existe un libro compatible. Se conserva por computadora.
+6. Crea un borrador de prueba y espera que OneDrive confirme sincronización completa.
+   En el otro equipo pulsa Actualizar y compara el registro y la revisión del libro.
    Un solo escritor; no usar bloqueo local como coordinación distribuida.
+
+El botón Abrir carpeta muestra los archivos de la ubicación elegida. La verificación de la aplicación
+comprueba únicamente acceso local, no el estado remoto de OneDrive. No se copian ni migran registros
+al cambiar de fuente. Para volver a los datos propios del equipo, elige Local.
 
 Ejecuta únicamente en un equipo autorizado. Esta compilación no está firmada por la organización;
 si Windows o TI la bloquea, solicita aprobación. No desactives controles de seguridad.

@@ -24,7 +24,7 @@ def verify(executable: Path):
         environment["PATH"] = os.pathsep.join(p for p in environment.get("PATH", "").split(os.pathsep) if "msys" not in p.lower() and "ucrt64" not in p.lower())
         logfile = Path(directory) / "sidecar.log"
         with logfile.open("w+b") as output:
-            process = subprocess.Popen([str(executable.resolve()), "--root", directory, "--port", str(port), "--parent-pid", str(os.getpid()), "--writer"], env=environment, stdout=output, stderr=subprocess.STDOUT)
+            process = subprocess.Popen([str(executable.resolve()), "--root", directory, "--port", str(port), "--parent-pid", str(os.getpid()), "--config", str(Path(directory) / "data-source.json"), "--writer"], env=environment, stdout=output, stderr=subprocess.STDOUT)
             try:
                 with httpx.Client(base_url=f"http://127.0.0.1:{port}", headers={"Authorization": f"Bearer {token}"}, trust_env=False, timeout=45) as client:
                     for _ in range(120):
@@ -47,7 +47,21 @@ def verify(executable: Path):
                     pdf = client.get(f"/api/drafts/{id_}/pdf")
                     pdf.raise_for_status()
                     assert pdf.content.startswith(b"%PDF") and len(pdf.content) > 1000
-                    print("Packaged Windows service: Excel persistence and PDF generation passed.")
+                    shared = Path(directory) / "shared"
+                    shared.mkdir()
+                    settings = {"mode": "shared", "folder": str(shared), "writable": True}
+                    check = client.post("/api/config/check", json=settings)
+                    check.raise_for_status()
+                    assert check.json()["write_available"] and not check.json()["exists"]
+                    client.post("/api/config", json={**settings, "initialize": True}).raise_for_status()
+                    assert client.get("/api/status").json()["revision"] == 0
+                    client.post("/api/drafts", json={**draft, "id": str(uuid4())}).raise_for_status()
+                    client.post("/api/config", json={**settings, "writable": False}).raise_for_status()
+                    assert not client.get("/api/status").json()["writable"]
+                    assert client.post("/api/drafts", json={**draft, "id": str(uuid4()), "revision": 1}).status_code == 403
+                    client.post("/api/config", json={"mode": "local", "writable": True}).raise_for_status()
+                    assert client.get("/api/status").json()["activities"][0]["id"] == id_
+                    print("Packaged Windows service: Excel, PDF, source selection, read-only and isolated local workbook passed.")
             except Exception:
                 output.flush()
                 print(logfile.read_text(errors="replace"))

@@ -32,11 +32,11 @@ def text_cell(sheet, row, column, value):
 
 
 class ExcelStore:
-    def __init__(self, root: Path, writable: bool):
+    def __init__(self, root: Path, writable: bool, initialize: bool = True):
         self.root = root
         self.path = root / "DESKTOP-POC.xlsx"
         self.writable = writable
-        if writable:
+        if writable and initialize:
             root.mkdir(parents=True, exist_ok=True)
             with self.lock():
                 if not self.path.exists():
@@ -51,6 +51,8 @@ class ExcelStore:
             if set(book.sheetnames) != {"_meta", *HEADERS} or book["_meta"]["A1"].value != SCHEMA:
                 raise ValueError("No es un libro de prueba compatible.")
             revision = book["_meta"]["B1"].value
+            if type(revision) is not int or revision < 0:
+                raise ValueError("Revisión inválida del libro.")
             result = {}
             for table, headers in HEADERS.items():
                 rows = book[table].iter_rows(values_only=True)

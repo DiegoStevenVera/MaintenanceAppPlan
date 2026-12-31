@@ -56,3 +56,60 @@ def test_read_only_and_invalid_workbook(tmp_path):
     client = TestClient(create_app(tmp_path, False, "test-only"))
     assert client.get("/api/status", headers=AUTH).json()["writable"] is False
     assert client.post("/api/drafts", json=draft(), headers=AUTH).status_code == 403
+
+
+def test_configure_shared_source_and_restore(tmp_path):
+    local = tmp_path / "local"
+    shared = tmp_path / "sharepoint"
+    shared.mkdir()
+    config = tmp_path / "settings" / "data-source.json"
+    client = TestClient(create_app(local, True, "test-only", config))
+    local_path = client.get("/api/status", headers=AUTH).json()["source_path"]
+    assert client.post("/api/drafts", json=draft(source_path=local_path), headers=AUTH).status_code == 200
+    local_before = (local / "DESKTOP-POC.xlsx").read_bytes()
+    writer = {"mode": "shared", "folder": str(shared), "writable": True}
+    check = client.post("/api/config/check", json=writer, headers=AUTH).json()
+    assert check["write_available"] and not check["exists"] and not check["issue"]
+    assert not (shared / "DESKTOP-POC.xlsx").exists()
+    assert client.post("/api/config", json=writer, headers=AUTH).status_code == 400
+    assert not config.exists()
+    assert client.post("/api/config", json={**writer, "initialize": True}, headers=AUTH).status_code == 200
+    snapshot = client.get("/api/status", headers=AUTH).json()
+    assert snapshot["revision"] == 0 and not snapshot["activities"] and snapshot["mode"] == "shared"
+    assert client.post("/api/drafts", json=draft(source_path=local_path), headers=AUTH).status_code == 409
+    assert client.post("/api/drafts", json=draft(source_path=snapshot["source_path"]), headers=AUTH).status_code == 200
+    assert (local / "DESKTOP-POC.xlsx").read_bytes() == local_before
+
+    restarted = TestClient(create_app(local, True, "test-only", config))
+    assert restarted.get("/api/status", headers=AUTH).json()["revision"] == 1
+    reader = {**writer, "writable": False}
+    before = (shared / "DESKTOP-POC.xlsx").read_bytes()
+    assert restarted.post("/api/config/check", json=reader, headers=AUTH).json()["readable"]
+    assert restarted.post("/api/config", json=reader, headers=AUTH).status_code == 200
+    assert restarted.post("/api/drafts", json=draft(revision=1), headers=AUTH).status_code == 403
+    assert (shared / "DESKTOP-POC.xlsx").read_bytes() == before
+    assert not TestClient(create_app(local, True, "test-only", config)).get("/api/status", headers=AUTH).json()["writable"]
+
+
+def test_invalid_source_and_missing_saved_workbook(tmp_path):
+    local = tmp_path / "local"
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    config = tmp_path / "config.json"
+    client = TestClient(create_app(local, True, "test-only", config))
+    settings = {"mode": "shared", "folder": str(shared), "writable": True}
+    workbook = shared / "DESKTOP-POC.xlsx"
+    workbook.write_bytes(b"unrelated document")
+    assert client.post("/api/config/check", json=settings, headers=AUTH).json()["issue"]
+    assert client.post("/api/config", json={**settings, "initialize": True}, headers=AUTH).status_code == 400
+    assert workbook.read_bytes() == b"unrelated document"
+    assert client.get("/api/config", headers=AUTH).json()["mode"] == "local"
+    workbook.unlink()
+    assert client.post("/api/config", json={**settings, "initialize": True}, headers=AUTH).status_code == 200
+    workbook.unlink()
+    restored = TestClient(create_app(local, True, "test-only", config))
+    assert restored.get("/api/status", headers=AUTH).status_code == 503
+    assert restored.get("/api/config", headers=AUTH).json()["mode"] == "shared"
+    assert not workbook.exists()
+    assert restored.post("/api/config", json={"mode": "local", "writable": True}, headers=AUTH).status_code == 200
+    assert restored.get("/api/status", headers=AUTH).json()["mode"] == "local"
