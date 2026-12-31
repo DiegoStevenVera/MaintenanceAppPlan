@@ -1,0 +1,76 @@
+name: MaintenanceApp Desktop Windows POC
+
+on:
+  push:
+    branches: [desktop-windows-poc]
+    paths:
+      - 'frontend/desktop/**'
+      - '.github/workflows/desktop-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: frontend/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/desktop/package-lock.json
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-pango
+      - name: Install Rust and project dependencies
+        run: |
+          rustup default stable-x86_64-pc-windows-msvc
+          python -m pip install -r requirements.txt
+          npm ci
+      - name: Validate source and package the Python sidecar
+        env:
+          POC_WEASYPRINT_DLL_DIR: ${{ steps.msys2.outputs.msys2-location }}/ucrt64/bin
+          WEASYPRINT_DLL_DIRECTORIES: ${{ steps.msys2.outputs.msys2-location }}/ucrt64/bin
+        run: |
+          python -m weasyprint --info
+          python -m pytest -q service/test_poc.py
+          $env:POC_PYTHON = (Get-Command python).Source
+          node service/roundtrip.mjs
+          python service/package_sidecar.py
+      - name: Test packaged Windows service without the MSYS2 path
+        run: python service/verify_sidecar.py src-tauri/binaries/desktop-service-x86_64-pc-windows-msvc.exe
+      - name: Build Windows installer
+        run: npm run tauri build -- --bundles nsis
+      - name: Create portable package and checksums
+        run: |
+          $target = 'src-tauri/target/release'
+          $portable = 'build/portable'
+          $output = 'build/windows-delivery'
+          New-Item -ItemType Directory -Force $portable, $output | Out-Null
+          Copy-Item "$target/maintenance-desktop.exe" "$portable/MaintenanceApp-Desktop.exe"
+          Copy-Item "$target/desktop-service.exe" "$portable/desktop-service.exe"
+          Copy-Item 'PORTABLE-WINDOWS.txt' "$portable/LEEME.txt"
+          Compress-Archive -Path "$portable/*" -DestinationPath "$output/MaintenanceApp-Desktop-Portable-x64.zip" -Force
+          Get-ChildItem "$target/bundle/nsis" -Filter '*setup.exe' | Copy-Item -Destination $output
+          if (!(Get-ChildItem $output -Filter '*.exe')) { throw 'Windows installer not found' }
+          Get-ChildItem $output -File | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content "$output/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maintenanceapp-desktop-windows-x64
+          path: frontend/desktop/build/windows-delivery/*
+          if-no-files-found: error
+          retention-days: 14

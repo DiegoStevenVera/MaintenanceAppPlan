@@ -1,0 +1,21 @@
+MAINTENANCEAPP DESKTOP - PRUEBA DE CONCEPTO
+
+Extrae todos los archivos en una misma carpeta local. Abre MaintenanceApp-Desktop.exe.
+No se requiere instalar Python, Rust ni Node.js. Requiere Windows x64 y Microsoft Edge WebView2 ya disponible.
+El archivo desktop-service.exe es el motor local incluido: debe permanecer junto al ejecutable principal.
+
+Por defecto se crea un libro Excel sintético en los datos locales del usuario. No conecta a DEV ni QA.
+No usar documentos reales ni iniciar actividades reales con este prototipo.
+
+Para la prueba SharePoint, una vez autorizada y sincronizada en OneDrive una carpeta de prueba:
+1. Cierra la aplicación antes de cambiar de carpeta.
+2. Desde PowerShell, situado en la carpeta extraída, configura la ruta de la carpeta sincronizada:
+   $env:MAINTENANCE_POC_ROOT = 'C:\ruta\MaintenanceApp-POC'
+   En la única estación escritora: $env:MAINTENANCE_POC_WRITER = '1'
+   En otras estaciones: Remove-Item Env:MAINTENANCE_POC_WRITER -ErrorAction SilentlyContinue
+   Start-Process '.\MaintenanceApp-Desktop.exe'
+3. Espera que OneDrive confirme sincronización completa antes de consultar desde otro equipo.
+   Un solo escritor; no usar bloqueo local como coordinación distribuida.
+
+Ejecuta únicamente en un equipo autorizado. Esta compilación no está firmada por la organización;
+si Windows o TI la bloquea, solicita aprobación. No desactives controles de seguridad.

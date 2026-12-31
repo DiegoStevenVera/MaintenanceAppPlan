@@ -1,0 +1,46 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { invoke } from '@tauri-apps/api/core';
+import { ArrowDownToLine, CalendarDays, CheckCircle2, ClipboardList, FileText, FolderSync, LayoutDashboard, Plus, RefreshCw, Search, ShieldAlert, Wrench, X } from 'lucide-react';
+import './style.css';
+
+type Row = {id:string;title:string;activity_type:string;status:string;sap_order:string;summary:string;created_at:string};
+type Snapshot = {revision:number;writable:boolean;activities:Row[];source:string};
+type Connection = {url:string;token:string;native?:boolean};
+type Draft = {id:string;title:string;kind:string;sap:string;summary:string};
+const empty = (): Draft => ({id:crypto.randomUUID(),title:'',kind:'PREVENTIVE',sap:'-',summary:''});
+const typeName = (kind:string) => kind === 'PREVENTIVE' ? 'Preventivo' : 'Correctivo';
+const errorText = (e:unknown) => e instanceof Error ? e.message : String(e);
+
+async function connection():Promise<Connection> {
+  if ('__TAURI_INTERNALS__' in window) return {url:'',token:'',native:true};
+  return {url:'http://127.0.0.1:8765',token:'desktop-poc-local-preview'};
+}
+
+function App(){
+  const [conn,setConn]=useState<Connection>(); const [state,setState]=useState<Snapshot>();
+  const [draft,setDraft]=useState<Draft>(empty); const [base,setBase]=useState(0);
+  const [search,setSearch]=useState(''); const [filter,setFilter]=useState('ALL');
+  const [editing,setEditing]=useState(false); const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(''); const [message,setMessage]=useState(''); const [pdf,setPdf]=useState<string>();
+  const [conflict,setConflict]=useState(false);
+  async function request(path:string, options:RequestInit={}, c=conn){
+    if(!c) throw Error('El servicio local no está disponible.');
+    let res:Response;
+    if(c.native){const reply=await invoke<{status:number;content_type:string;body:number[]}>('local_request',{path,method:options.method??'GET',body:options.body??null});res=new Response(new Uint8Array(reply.body),{status:reply.status,headers:{'Content-Type':reply.content_type}});}
+    else res=await fetch(c.url+path,{...options,headers:{Authorization:`Bearer ${c.token}`,'Content-Type':'application/json',...options.headers}});
+    if(!res.ok){const body=await res.json().catch(()=>({detail:'No se pudo consultar el servicio.'})); throw Object.assign(Error(typeof body.detail==='string'?body.detail:'Verifica los campos.'),{status:res.status});} return res;
+  }
+  async function refresh(c=conn){
+    setError(''); try {const snapshot=await (await request('/api/status',{},c)).json();setState(snapshot);return snapshot as Snapshot;}catch(e){setError(errorText(e));}
+  }
+  useEffect(()=>{connection().then(async c=>{setConn(c);let failure:unknown;for(let i=0;i<20;i++){try {setState(await (await request('/api/status',{},c)).json());setError('');return;}catch(e){failure=e;await new Promise(r=>setTimeout(r,450));}}setError(`No se pudo conectar al servicio local: ${errorText(failure)}`);}).catch(e=>setError(errorText(e)));},[]);
+  useEffect(()=>()=>{if(pdf) URL.revokeObjectURL(pdf)},[pdf]);
+  const rows=useMemo(()=>(state?.activities??[]).filter(r=>(filter==='ALL'||r.activity_type===filter)&&`${r.title} ${r.sap_order}`.toLowerCase().includes(search.toLowerCase())).reverse(),[state,search,filter]);
+  function open(){setDraft(empty());setBase(state?.revision??0);setEditing(true);setError('');setMessage('');setConflict(false);}
+  async function save(){setBusy(true);setError('');try{await request('/api/drafts',{method:'POST',body:JSON.stringify({...draft,revision:base})});await refresh();setEditing(false);setMessage('Borrador guardado en el libro de prueba.');}catch(e){setError((e as Error).message);setConflict((e as {status?:number}).status===409);}finally{setBusy(false);}}
+  async function preview(id:string){setError('');try{setPdf(URL.createObjectURL(await (await request(`/api/drafts/${id}/pdf`)).blob()));}catch(e){setError((e as Error).message);}}
+  return <div className="app"><aside className="sidebar"><div className="brand"><span className="brand-icon"><Wrench size={21}/></span><div><b>MaintenanceApp</b><small>DESKTOP / PILOTO</small></div></div><div className="nav-label">PRUEBA DE CONCEPTO</div><button className="nav active" onClick={()=>setFilter('ALL')}><LayoutDashboard size={19}/> Actividades</button><button className={'nav '+(filter==='PREVENTIVE'?'selected':'')} onClick={()=>setFilter('PREVENTIVE')}><ClipboardList size={19}/> Preventivos</button><button className={'nav '+(filter==='CORRECTIVE'?'selected':'')} onClick={()=>setFilter('CORRECTIVE')}><Wrench size={19}/> Correctivos</button><div className="side-bottom"><FolderSync size={18}/><span>Excel local<small>Entorno sintético</small></span></div></aside><main><header><div><p className="eyebrow">GESTIÓN DE MANTENIMIENTO</p><h1>Actividades</h1></div><button className="outline" onClick={()=>refresh()} title="Actualizar libro"><RefreshCw size={17}/> Actualizar</button><button className="primary" disabled={!state?.writable} onClick={open}><Plus size={19}/> Nuevo borrador</button></header><div className="status"><ShieldAlert size={18}/><span>Prueba de concepto · sin datos operativos ni autorización de trabajos.</span><span className="status-right">{state ? `${state.writable?'Estación escritora':'Solo consulta'} · Rev. ${state.revision}` : 'Conectando…'}</span></div><section className="metrics"><div><CalendarDays size={22}/><span>Total de actividades<strong>{state?.activities.length??'—'}</strong></span></div><div><ClipboardList size={22}/><span>Preventivos<strong>{state?.activities.filter(r=>r.activity_type==='PREVENTIVE').length??'—'}</strong></span></div><div><Wrench size={22}/><span>Correctivos<strong>{state?.activities.filter(r=>r.activity_type==='CORRECTIVE').length??'—'}</strong></span></div></section><section className="table-section"><div className="table-toolbar"><h2>Borradores</h2><div className="search"><Search size={17}/><input placeholder="Buscar actividad o SAP" value={search} onChange={e=>setSearch(e.target.value)}/></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="ALL">Todos los tipos</option><option value="PREVENTIVE">Preventivos</option><option value="CORRECTIVE">Correctivos</option></select></div>{message&&<div className="success"><CheckCircle2 size={17}/>{message}</div>}{error&&!editing&&<div className="error" role="alert">{error}</div>}<table><thead><tr><th>Actividad</th><th>Tipo</th><th>SAP</th><th>Estado</th><th>Fecha de registro</th><th>PDF</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td><div className="row-name"><FileText size={19}/>{r.title}</div></td><td>{typeName(r.activity_type)}</td><td>{r.sap_order}</td><td><span className="badge">Borrador</span></td><td>{new Date(r.created_at).toLocaleDateString('es-PE')}</td><td><button className="icon" title="Ver PDF de prueba" onClick={()=>preview(r.id)}><FileText size={19}/></button></td></tr>)}</tbody></table>{!rows.length&&<div className="empty"><ClipboardList size={38}/><h3>{state?'No hay borradores':'Cargando libro'}</h3><p>{state?.writable?'Crea un borrador para probar el flujo.':'Los borradores aparecerán aquí.'}</p></div>}<footer>{rows.length} registros <span>Fuente: {state?.source??'—'}</span></footer></section></main>{editing&&<div className="overlay"><form className="dialog" onSubmit={e=>{e.preventDefault();save()}}><div className="dialog-title"><h2>Nuevo borrador</h2><button type="button" className="icon" title="Cerrar" onClick={()=>setEditing(false)}><X/></button></div><label>Tipo de actividad<select value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value})}><option value="PREVENTIVE">Preventivo</option><option value="CORRECTIVE">Correctivo</option></select></label><label>Título<input required maxLength={280} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><label>Código SAP<input maxLength={120} value={draft.sap} onChange={e=>setDraft({...draft,sap:e.target.value})}/></label><label>Observaciones<textarea required maxLength={2000} value={draft.summary} onChange={e=>setDraft({...draft,summary:e.target.value})}/></label>{error&&<div className="error" role="alert">{error}{conflict&&<button type="button" className="outline" onClick={async()=>{const s=await refresh();if(s){setBase(s.revision);setConflict(false);setMessage('Libro actualizado; revisa el borrador antes de guardar.')}}}>Actualizar revisión</button>}</div>}<div className="dialog-actions"><button type="button" className="outline" onClick={()=>setEditing(false)}>Cancelar</button><button className="primary" disabled={busy||conflict||!draft.title.trim()||!draft.summary.trim()}>{busy?'Guardando…':'Guardar borrador'}</button></div></form></div>}{pdf&&<div className="overlay"><div className="pdf-dialog"><div className="dialog-title"><h2>PDF de prueba</h2><a className="outline" href={pdf} download="MaintenanceApp-POC.pdf"><ArrowDownToLine size={17}/> Descargar</a><button className="icon" title="Cerrar PDF" onClick={()=>setPdf(undefined)}><X/></button></div><iframe title="Vista previa PDF" src={pdf}/></div></div>}</div>
+}
+
+createRoot(document.getElementById('root')!).render(<App/>);
